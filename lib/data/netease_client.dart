@@ -63,7 +63,9 @@ class DeviceProfile {
       nuid: nuid,
       nnid: '$nuid,$now',
       wnmcid: '${NeteaseCrypto.randomLetters(6)}.$now.01.0',
-      buildver: now.toString().substring(0, 10),
+      // Seconds, like the PC client. The old millisecond prefix was only six
+      // significant digits.
+      buildver: '${now ~/ 1000}',
     );
   }
 
@@ -256,11 +258,18 @@ class NeteaseClient {
   final NeteaseCookies cookies;
   late final Dio _dio;
 
-  static const String _eapiUa =
-      'NeteaseMusic/9.1.65.240927161425(9001065);Dalvik/2.1.0 (Linux; U; Android 14; Pixel 7 Build/UQ1A.240105.004)';
-  static const String _weapiUa =
+  /// One User-Agent for every request.
+  ///
+  /// The request header block claims to be the PC client (`os=pc`,
+  /// `appver=3.1.17.204416`), so the agent has to claim the same thing. The
+  /// official clients use a browser agent for this scheme and the server is
+  /// strict about the pair: an Android app agent next to the PC fields is
+  /// answered with -460 risk control, and sending a different agent on the
+  /// `weapi` calls makes the device look like two machines in one session,
+  /// which is what invalidates `MUSIC_U`.
+  static const String userAgent =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      '(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
 
   /// Sends [data] to [uri] (an `/api/...` path) and returns the decoded body.
   Future<Map<String, dynamic>> request(
@@ -313,10 +322,9 @@ class NeteaseClient {
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
         headers: {
-          'User-Agent': _eapiUa,
+          'User-Agent': userAgent,
+          'Referer': 'https://music.163.com',
           'Cookie': _cookieHeader(header),
-          'X-Real-IP': '1.1.1.1',
-          'X-Forwarded-For': '1.1.1.1',
         },
       ),
     );
@@ -333,7 +341,7 @@ class NeteaseClient {
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
         headers: {
-          'User-Agent': _weapiUa,
+          'User-Agent': userAgent,
           'Referer': 'https://music.163.com',
           'Origin': 'https://music.163.com',
           'Cookie': _cookieHeader({

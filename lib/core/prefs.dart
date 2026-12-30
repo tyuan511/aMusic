@@ -37,6 +37,9 @@ class PrefsKeys {
   static const deviceProfile = 'auth.device';
   static const playback = 'playback.snapshot';
   static const searchHistory = 'search.history';
+
+  /// Last successful `MUSIC_U` refresh, throttling the silent renewal.
+  static const tokenRefreshedAt = 'auth.refreshed_at';
 }
 
 /// Forced layout, overriding the width based choice.

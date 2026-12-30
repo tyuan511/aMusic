@@ -204,8 +204,8 @@ class NcmApi {
     );
   }
 
-  /// `null` when there is no valid session. Uses the web endpoint (weapi),
-  /// which is the only one that reports the account reliably.
+  /// `null` when there is no valid session. Uses the account endpoint of the
+  /// PC client (eapi), the same route the official clients call.
   ///
   /// Risk control (-462) is thrown as [RiskControlException] instead of being
   /// reported as "signed out", so a temporary block never drops a session.
@@ -214,7 +214,6 @@ class NcmApi {
       final body = await _call(
         '/api/w/nuser/account/get',
         {},
-        crypto: CryptoMode.weapi,
         allowedCodes: const {200, 301, 250},
         notifyExpiry: false,
       );
@@ -231,8 +230,16 @@ class NcmApi {
 
   /// Extends the life of the current `MUSIC_U`; new cookies arrive through
   /// `set-cookie`. Throws [SessionExpiredException] when the token is dead.
-  Future<void> refreshToken() =>
-      _call('/api/login/token/refresh', {}, notifyExpiry: false);
+  ///
+  /// The PC scheme is tried first and the web one only when it is rejected:
+  /// a token the server still accepts on one of the two routes is kept, so a
+  /// blocked route never reads as "expired".
+  Future<void> refreshToken() => _call(
+    '/api/login/token/refresh',
+    {},
+    notifyExpiry: false,
+    webFallback: true,
+  );
 
   /// Sends an SMS verification code. Uses the endpoint of the official PC
   /// client (`/api/sms/captcha/sent`, eapi); probed live: answers 400 for a

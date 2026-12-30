@@ -36,6 +36,21 @@ class ApiHost {
 
   bool get isLoggedIn => _cookies.isLoggedIn;
 
+  /// When `MUSIC_U` was last renewed successfully, `null` when it never was.
+  DateTime? get lastTokenRefresh {
+    final ms = _prefs.getInt(PrefsKeys.tokenRefreshedAt);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> markTokenRefreshed() => _prefs.setInt(
+    PrefsKeys.tokenRefreshedAt,
+    DateTime.now().millisecondsSinceEpoch,
+  );
+
+  Future<void> clearTokenRefresh() async {
+    await _prefs.remove(PrefsKeys.tokenRefreshedAt);
+  }
+
   static DeviceProfile _loadDevice(SharedPreferences prefs) {
     final raw = prefs.getString(PrefsKeys.deviceProfile);
     if (raw != null) {
