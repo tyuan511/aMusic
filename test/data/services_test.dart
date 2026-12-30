@@ -1,5 +1,6 @@
 import 'package:amusic/core/errors.dart';
 import 'package:amusic/data/ncm_api.dart';
+import 'package:amusic/data/netease_client.dart';
 import 'package:amusic/models/playlist.dart';
 import 'package:amusic/services/api_host.dart';
 import 'package:amusic/services/library_service.dart';
@@ -127,6 +128,50 @@ void main() {
         ),
       );
       expect(host.cookies.musicU, 'old');
+    });
+  });
+
+  group('device fingerprint', () {
+    test('buildver is a second timestamp, not a millisecond prefix', () {
+      final device = DeviceProfile.generate();
+      expect(device.buildver, hasLength(10));
+      expect(
+        int.parse(device.buildver) * 1000,
+        closeTo(DateTime.now().millisecondsSinceEpoch, 5000),
+      );
+    });
+
+    test('one agent for every scheme, and it is not an app agent', () {
+      expect(NeteaseClient.userAgent, isNot(contains('NeteaseMusic/')));
+      expect(NeteaseClient.userAgent, contains('Chrome/'));
+    });
+  });
+
+  group('session survival', () {
+    test('risk control on the account check keeps MUSIC_U', () async {
+      host.cookies.load({'MUSIC_U': 'alive'});
+      route = (uri, data) =>
+          uri == '/api/w/nuser/account/get' ? {'code': -462} : null;
+
+      await session.restore();
+
+      expect(host.cookies.musicU, 'alive');
+      expect(session.value.isLoggedIn, isFalse);
+    });
+
+    test('the background renewal is throttled to one attempt per window', () async {
+      host.cookies.load({'MUSIC_U': 'alive'});
+      var refreshes = 0;
+      route = (uri, data) {
+        if (uri == '/api/login/token/refresh') refreshes++;
+        return null;
+      };
+
+      expect(await session.refreshToken(), isTrue);
+      expect(await session.refreshToken(), isTrue);
+
+      expect(refreshes, 1);
+      expect(host.lastTokenRefresh, isNotNull);
     });
   });
 

@@ -89,11 +89,18 @@ class SessionService extends ValueNotifier<SessionState> {
       if (profile == null && _host.cookies.isLoggedIn) {
         // MUSIC_U is present but no longer accepted.
         _host.cookies.remove('MUSIC_U');
+        _forgetRefresh();
         value = const SessionState(error: '登录已失效，请重新登录');
       } else {
         value = SessionState(profile: profile);
       }
+      // Renewing on every start turns one blocked route into a signed out
+      // account: the official clients wait half a day between refreshes.
       if (profile != null) unawaited(refreshToken());
+    } on RiskControlException catch (error) {
+      // A security check is not an expired session. Keep the cookie: dropping
+      // it here is what made users have to sign in again.
+      value = SessionState(error: error.message);
     } on AppException catch (error) {
       value = SessionState(error: error.message);
     } finally {
@@ -110,17 +117,31 @@ class SessionService extends ValueNotifier<SessionState> {
     return value.isLoggedIn;
   }
 
+  /// Throttled variant of [restore]'s background renewal: at most one attempt
+  /// per [tokenRefreshInterval], so a blocked route is retried later instead
+  /// of on every cold start.
+  static const Duration tokenRefreshInterval = Duration(hours: 12);
+
   /// Extends the `MUSIC_U` lifetime. Silent: failures are ignored, a really
   /// expired session is detected by the next 301.
   Future<bool> refreshToken() async {
     if (!_host.cookies.isLoggedIn) return false;
+    final last = _host.lastTokenRefresh;
+    if (last != null &&
+        DateTime.now().difference(last) < tokenRefreshInterval) {
+      return true;
+    }
     try {
       await _host.api.refreshToken();
+      await _host.markTokenRefreshed();
       return true;
     } on AppException {
       return false;
     }
   }
+
+  /// Drops the refresh timestamp so the next signed in session renews at once.
+  void _forgetRefresh() => unawaited(_host.clearTokenRefresh());
 
   /// An authenticated request answered 301: re-check the account and sign
   /// out locally when the session is really gone.
@@ -131,6 +152,7 @@ class SessionService extends ValueNotifier<SessionState> {
       final profile = await _host.api.loginStatus();
       if (profile == null) {
         _host.cookies.remove('MUSIC_U');
+        _forgetRefresh();
         value = const SessionState(error: '登录已失效，请重新登录');
         authRevision.value++;
       }
@@ -376,6 +398,7 @@ class SessionService extends ValueNotifier<SessionState> {
       // The local session is dropped either way.
     }
     _host.cookies.clear();
+    _forgetRefresh();
     value = const SessionState();
     authRevision.value++;
   }
