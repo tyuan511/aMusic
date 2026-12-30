@@ -83,6 +83,7 @@ class SearchResultsList extends StatelessWidget {
       final songs = items.cast<Song>();
       return SliverFixedExtentList.builder(
         itemExtent: 64,
+        addAutomaticKeepAlives: false,
         itemCount: songs.length,
         itemBuilder: (context, index) => SongTile(
           song: songs[index],

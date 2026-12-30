@@ -96,10 +96,12 @@ class _LikeButtonState extends State<LikeButton>
                 children: [
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _BurstPainter(
-                          animation: _burst,
-                          colors: [_heart, context.surfaces.lime],
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _BurstPainter(
+                            animation: _burst,
+                            colors: [_heart, context.surfaces.lime],
+                          ),
                         ),
                       ),
                     ),

@@ -355,6 +355,7 @@ class SongListView extends StatelessWidget {
           horizontal: AppMetrics.gutter - 10,
           sliver: SliverFixedExtentList.builder(
             itemExtent: 64,
+            addAutomaticKeepAlives: false,
             itemCount: songs.length,
             itemBuilder: (context, index) => SongTile(
               song: songs[index],

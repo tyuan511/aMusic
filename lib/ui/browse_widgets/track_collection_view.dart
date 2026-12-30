@@ -246,6 +246,7 @@ class _TrackCollectionViewState extends State<TrackCollectionView> {
           horizontal: AppMetrics.gutter - 10,
           sliver: SliverVariedExtentList.builder(
             key: _listKey,
+            addAutomaticKeepAlives: false,
             itemCount: _entries.length,
             itemExtentBuilder: (index, _) =>
                 index < _entries.length ? _entries[index].extent : null,

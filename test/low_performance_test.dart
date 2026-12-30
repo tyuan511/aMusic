@@ -50,6 +50,28 @@ void main() {
     expect(find.text('bar'), findsOneWidget);
   });
 
+  testWidgets('Skeleton skips shimmer and uses RepaintBoundary appropriately', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(const Skeleton(width: 120, height: 16), low: false));
+    expect(
+      find.descendant(
+        of: find.byType(Skeleton),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(_host(const Skeleton(width: 120, height: 16), low: true));
+    expect(
+      find.descendant(
+        of: find.byType(Skeleton),
+        matching: find.byType(AnimatedBuilder),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('AmbientClock ticks only while someone listens', (tester) async {
     var ticks = 0;
     void listener() => ticks++;

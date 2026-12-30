@@ -871,17 +871,25 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
     duration: const Duration(seconds: 12),
   );
 
+  void _syncAnimation() {
+    final shouldRun = widget.animate && !context.lowPerformance;
+    if (shouldRun && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!shouldRun && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _controller.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
   }
 
   @override
   void didUpdateWidget(AmbientBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animate && !_controller.isAnimating) _controller.repeat();
-    if (!widget.animate && _controller.isAnimating) _controller.stop();
+    _syncAnimation();
   }
 
   @override
@@ -1004,7 +1012,17 @@ class _SkeletonState extends State<Skeleton>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.lowPerformance) {
+      if (_controller.isAnimating) _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -1015,24 +1033,38 @@ class _SkeletonState extends State<Skeleton>
   @override
   Widget build(BuildContext context) {
     final base = context.surfaces.chip;
-    final shine = Color.lerp(base, Colors.white, context.isDark ? 0.07 : 0.5)!;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final x = _controller.value * 3 - 1;
-        return Container(
-          width: widget.width,
-          height: widget.height,
+    if (context.lowPerformance) {
+      return SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: DecoratedBox(
           decoration: BoxDecoration(
+            color: base,
             borderRadius: BorderRadius.circular(widget.radius),
-            gradient: LinearGradient(
-              begin: Alignment(x - 1, 0),
-              end: Alignment(x + 1, 0),
-              colors: [base, shine, base],
-            ),
           ),
-        );
-      },
+        ),
+      );
+    }
+    final shine = Color.lerp(base, Colors.white, context.isDark ? 0.07 : 0.5)!;
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final x = _controller.value * 3 - 1;
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              gradient: LinearGradient(
+                begin: Alignment(x - 1, 0),
+                end: Alignment(x + 1, 0),
+                colors: [base, shine, base],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

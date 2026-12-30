@@ -63,7 +63,9 @@ class CoverImage extends StatelessWidget {
       );
     }
     final resolved = sizedImage(url, size: size);
-    return resolved.isEmpty ? null : NetImage(resolved);
+    if (resolved.isEmpty) return null;
+    // Bound decoded bitmap dimensions even if a CDN ignores the resize query.
+    return ResizeImage.resizeIfNeeded(size, size, NetImage(resolved));
   }
 
   @override

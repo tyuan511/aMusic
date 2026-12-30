@@ -32,6 +32,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = true
 codegen-units = 1
 panic = "abort"
+strip = "symbols"

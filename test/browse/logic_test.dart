@@ -10,6 +10,7 @@ import 'package:amusic/ui/library/create_playlist_dialog.dart';
 import 'package:amusic/ui/widgets/cover_image.dart';
 import 'package:amusic/ui/widgets/like_button.dart';
 import 'package:amusic/models/album.dart';
+import 'package:flutter/painting.dart' show ResizeImage;
 import 'package:flutter_test/flutter_test.dart';
 
 Song song(
@@ -247,6 +248,10 @@ void main() {
       expect(CoverImage.isLocal('https://p1.music.126.net/a.jpg'), isFalse);
       expect(CoverImage.providerFor(null), isNull);
       expect(CoverImage.providerFor(''), isNull);
+      expect(
+        CoverImage.providerFor('https://p1.music.126.net/a.jpg', size: 160),
+        isA<ResizeImage>(),
+      );
     });
 
     test('content padding centres the max width', () {
