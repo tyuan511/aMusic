@@ -34,6 +34,7 @@ class AppIcons {
       HugeIcons.strokeRoundedMusicNoteSquare02;
   static const AppIconData libraryMusicOutline =
       HugeIcons.strokeRoundedMusicNoteSquare02;
+  static const AppIconData menu = HugeIcons.strokeRoundedMenu01;
   static const AppIconData moreHoriz = HugeIcons.strokeRoundedMoreHorizontal;
   static const AppIconData openInNew = HugeIcons.strokeRoundedLinkSquare02;
   static const AppIconData refresh = HugeIcons.strokeRoundedRefresh;

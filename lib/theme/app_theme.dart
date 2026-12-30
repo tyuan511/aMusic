@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import '../ui/widgets/app_icon.dart';
+
 /// Semantic colours and design tokens that Material's `ColorScheme` does not
 /// cover.
 ///
@@ -319,6 +321,13 @@ class AppTheme {
           color: onSurface,
         ),
         iconTheme: IconThemeData(color: onSurface, size: 22),
+      ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) =>
+            const AppIcon(AppIcons.arrowBack, matchTextDirection: true),
+        closeButtonIconBuilder: (_) => const AppIcon(AppIcons.close),
+        drawerButtonIconBuilder: (_) => const AppIcon(AppIcons.menu),
+        endDrawerButtonIconBuilder: (_) => const AppIcon(AppIcons.menu),
       ),
       cardTheme: CardThemeData(
         color: surfaces.card,

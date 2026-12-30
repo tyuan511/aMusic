@@ -25,6 +25,7 @@ import '../widgets/cover_image.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
+import 'licenses_page.dart';
 import 'settings_widgets.dart';
 import 'update_dialog.dart';
 
@@ -1123,10 +1124,10 @@ class _AboutGroupState extends State<_AboutGroup> {
           onTap: () async {
             final info = await _info;
             if (!context.mounted) return;
-            showLicensePage(
-              context: context,
-              applicationName: AppConfig.appName,
-              applicationVersion: info?.version,
+            showLicensesPage(
+              context,
+              appName: AppConfig.appName,
+              appVersion: info?.version,
             );
           },
         ),
