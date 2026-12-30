@@ -14,7 +14,8 @@ import '../shell.dart';
 const double kContentMaxWidth = 1180;
 
 /// Horizontal padding needed on each side to centre [kContentMaxWidth] wide
-/// content in a viewport of [width].
+/// content in a viewport of [width] (the page's own width, not the screen's:
+/// beside the shell sidebar the two differ).
 double contentSidePadding(double width) =>
     math.max(0, (width - kContentMaxWidth) / 2);
 
@@ -58,11 +59,16 @@ class SliverContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side =
-        contentSidePadding(MediaQuery.sizeOf(context).width) + horizontal;
-    return SliverPadding(
-      padding: EdgeInsets.fromLTRB(side, top, side, bottom),
-      sliver: sliver,
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        // Measure the page, not the screen: the screen is wider than the
+        // content area next to the sidebar, which pushed grids off-centre.
+        final side = contentSidePadding(constraints.crossAxisExtent) + horizontal;
+        return SliverPadding(
+          padding: EdgeInsets.fromLTRB(side, top, side, bottom),
+          sliver: sliver,
+        );
+      },
     );
   }
 }

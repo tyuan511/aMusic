@@ -14,7 +14,7 @@ OUT="${BUILT_PRODUCTS_DIR}/libamusic_engine.a"
 export CARGO_TARGET_DIR="${CRATE}/target"
 export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-13.0}"
 
-LIBS=""
+# Collect libraries in "$@" (not a flat string) so checkout paths with spaces survive.
 for arch in ${ARCHS:-arm64}; do
   case "${PLATFORM_NAME:-iphoneos}:$arch" in
     iphoneos:arm64) target=aarch64-apple-ios ;;
@@ -27,9 +27,8 @@ for arch in ${ARCHS:-arm64}; do
     exit 1
   fi
   cargo build --release --manifest-path "${CRATE}/Cargo.toml" --target "$target"
-  LIBS="$LIBS ${CRATE}/target/$target/release/libamusic_engine.a"
+  set -- "$@" "${CRATE}/target/$target/release/libamusic_engine.a"
 done
 
 mkdir -p "${BUILT_PRODUCTS_DIR}"
-# shellcheck disable=SC2086
-lipo -create $LIBS -output "$OUT"
+lipo -create "$@" -output "$OUT"
