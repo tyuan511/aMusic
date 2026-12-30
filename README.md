@@ -17,7 +17,7 @@
 </div>
 
 > [!IMPORTANT]
-> aMusic 不是网易云音乐的官方客户端，与网易公司无任何关联。它只是把官方 PC 网页端使用的 eapi / weapi 接口在本地重新实现了一遍：登录、歌单、红心、播放记录都写回你自己的网易云账号。曲库与版权归属网易云，请在登录自己账号的前提下个人使用。
+> aMusic 不是网易云音乐的官方客户端，与网易公司无任何关联。客户端直连网易云官方车机 OpenAPI，并在本地完成请求签名：登录、歌单、红心、播放记录都写回你自己的网易云账号。曲库与版权归属网易云，请在登录自己账号的前提下个人使用。
 >
 > **本项目仅供个人学习与技术研究使用，禁止用于任何商业用途。** 完整条款见文末[版权与免责声明](#版权与免责声明)。
 
@@ -32,7 +32,7 @@
   </tr>
   <tr>
     <td align="center"><sub>首页：轮播推荐、最近播放与常驻播放条</sub></td>
-    <td align="center"><sub>正在播放：带景深的歌词面板，以及队列与评论</sub></td>
+    <td align="center"><sub>正在播放：带景深的歌词面板与播放队列</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="screenshots/desktop_charts.jpg" alt="排行榜" /></td>
@@ -95,12 +95,13 @@
 
 - 首页聚合每日推荐、私人漫游（Personal FM）、精选歌单轮播、新歌速递、新碟上架、官方榜单与最近播放
 - 排行榜、搜索（单曲 / 专辑 / 歌手 / 歌单四个维度，带 250ms 防抖联想、搜索历史与分页缓存）
-- 歌单 / 专辑 / 艺人详情，热门与最新评论（可点赞、回复、发评论）
+- 歌单 / 专辑 / 艺人详情
 
 **播放**
 
 - 逐字（YRC）卡拉OK歌词，按词填充进度并带长音提亮；支持翻译与音译、点击歌词跳转、字号字重与景深模糊可调
 - 歌词选行导出 PNG 分享卡片，移动端直接存相册
+- 全屏播放页使用整曲静态音量波形进度条（hover / 拖动显示带透明镂空间隔的圆形滑块），迷你播放条保持极简细线
 - 播放队列拖拽重排、0.5–2.0 倍速（WSOLA 变速不变调）、定时停止（15–90 分钟或播完本首，到时渐弱）
 - 在线音质从「标准」到「超清母带」共 8 档，取不到时按降级链自动回退
 - 整文件音频缓存 + LRU 淘汰，上限可设（默认 512 MB，可关闭）
@@ -118,7 +119,8 @@
 **外观与账号**
 
 - 深色 / 浅色 / 跟随系统三套主题；播放页背景由当前封面的主色实时驱动，暂停时自动静止
-- 四种登录方式：App 扫码、手机验证码、手机号密码、直接粘贴 Cookie
+- 车机扫码登录，登录后同步歌单、每日推荐与红心
+- 内置原生矢量图标渲染与开源许可页，剔除 HugeIcons / SVG / Dio / PointyCastle 等重型依赖
 - 桌面端窗口管理、按屏幕自动缩放（0.8–1.75）、紧凑与宽屏两套布局、全局键盘快捷键
 - 应用内自更新：读取 GitHub Releases，可切换 gh-proxy 等加速镜像或自定义前缀，下载后校验 SHA-256
 
@@ -128,23 +130,23 @@
 Flutter / Dart
   lib/ui/         界面 · go_router 五分支 shell + 全屏播放页
   lib/services/   会话 · 歌单库 · 播放器 · 设置 · 本地库 · 更新
-  lib/data/       网易云 eapi / weapi 请求与模型解析
+  lib/data/       网易云车机 OpenAPI 请求签名与模型解析
         │
-        │  dart:ffi —— just_audio 平台后端 + 无状态工具（加密 / 取色 / 探测）
+        │  dart:ffi —— just_audio 平台后端 + 无状态工具（取色 / 探测 / 波形包络）
         ▼
-Rust 引擎  packages/amusic_engine/rust · ~4.7k 行
+Rust 引擎  packages/amusic_engine/rust · ~6.5k 行
   HTTP Range 流 → Symphonia 解码 → EQ → 音效 → 增益 → 限幅 → 重采样
                  → rtrb 无锁环形缓冲 → cpal 输出
 ```
 
-- **没有中间层**：仓库里没有任何服务端代码。加密、请求、解析全在客户端完成，Cookie 与偏好只存在本机 `SharedPreferences`。
-- **不含任何埋点**：依赖树里没有 Sentry / Firebase / 任何分析或崩溃上报 SDK。唯一的「上报」是网易云自己的播放记录（`/feedback/weblog`），并且有独立开关。
-- **引擎即插件**：`packages/amusic_engine` 注册为 `just_audio` 的平台后端，五个平台共用同一份 Rust 代码，由各自的构建链（Gradle / CocoaPods / CMake）编译，没有为某个平台单独写一遍播放逻辑。
-- **加密下沉到 Rust**：eapi 的 AES-128-ECB 与 weapi 的双重 AES-CBC + RSA 在 `rust/src/crypto.rs` 实现，Dart 侧只负责组装参数。
+- **没有中间层**：仓库里没有任何服务端代码。请求签名（自实现 PKCS#8 RSA）与模型解析全在客户端完成，OpenAPI 凭证仅在构建时通过 `--dart-define` 注入，Cookie 与偏好只存在本机 `SharedPreferences`。
+- **不含任何埋点**：依赖树里没有 Sentry / Firebase / 任何分析或崩溃上报 SDK。唯一的「上报」是网易云自己的听歌记录（`scrobble`），并且有独立开关。
+- **引擎即插件**：`packages/amusic_engine` 注册为 `just_audio` 的平台后端，五个平台共用同一份 Rust 代码——iOS / macOS 通过 Dart build hook（`packages/amusic_engine/hook/build.dart`）构建，Android 走 Gradle，Windows / Linux 走 CMake。
+- **轻量依赖**：去掉了 `hugeicons`、`flutter_svg`、`dio`、`pointycastle`、`asn1lib` 等包，图标直接以紧凑矢量路径渲染，网络与签名走精简实现，显著减小包体积并加快冷启动。
 
 ## 播放引擎
 
-`packages/amusic_engine` 是一个纯 Rust 的实时音频引擎，除播放之外还承担封面取色、标签探测、频谱分析与加密：
+`packages/amusic_engine` 是一个纯 Rust 的实时音频引擎，除播放之外还承担封面取色、标签探测与波形包络分析：
 
 | 能力 | 实现 |
 | --- | --- |
@@ -154,7 +156,7 @@ Rust 引擎  packages/amusic_engine/rust · ~4.7k 行
 | 音效 DSP | Freeverb 混响、KEMAR HRTF 双耳卷积（3D 环绕 / 8 秒一圈的 360°）、合唱、谐波激励 |
 | 变速 | WSOLA，0.5–2.0 倍速保持音高 |
 | 输出 | cpal（ALSA / WASAPI / CoreAudio / AAudio 等平台后端），rtrb 无锁环形缓冲，支持 gapless 连播 |
-| 附加 | 中位切分封面取色驱动界面强调色、离线 FFT 进度条包络、EBU R128 响度 |
+| 附加 | 中位切分封面取色驱动界面强调色、离线 FFT 进度条波形包络 |
 
 3D 环绕与 360° 使用的头部脉冲响应来自 MIT Media Lab 的 [KEMAR HRTF 测量数据](https://sound.media.mit.edu/resources/KEMAR.html)（Bill Gardner & Keith Martin, 1994），数据与署名见 `rust/src/hrir_data.rs`。
 
@@ -171,14 +173,22 @@ Rust 引擎  packages/amusic_engine/rust · ~4.7k 行
 前置条件：
 
 - Flutter stable（Dart SDK `^3.13.0`）
-- Rust 工具链 —— 引擎由各平台自己的构建（Gradle / CocoaPods / CMake）调用 `cargo build`，不需要单独编译
+- Rust 工具链 —— 引擎在 iOS / macOS 由 Dart build hook 自动编译，Android / Windows / Linux 由 Gradle / CMake 调用 `cargo build`，不需要单独编译
 - 对应平台原生链：Android SDK + NDK（minSdk 26，引擎走 AAudio）、Xcode、Visual Studio 或 `clang/cmake/ninja` + ALSA 与 GTK 开发包
+- 网易云车机 OpenAPI 凭证（用于构建时注入 `OPENAPI_APP_ID` / `OPENAPI_APP_SECRET` / `OPENAPI_RSA_PRI_KEY`）
 
 ```bash
 git clone https://github.com/tyuan511/aMusic.git
 cd aMusic
+cp .env.openapi.example .env.openapi   # 填入自己的 OpenAPI 凭证
 flutter pub get
-flutter run -d macos   # 或 android / ios / windows / linux
+flutter run -d macos --dart-define-from-file=.env.openapi   # 或 android / ios / windows / linux
+```
+
+Release 打包可直接用包装脚本（自动读取 `.env.openapi` 并开启混淆与符号分离）：
+
+```bash
+./scripts/build.sh apk --release   # 或 macos / ios / windows / linux
 ```
 
 ## 桌面快捷键
@@ -191,13 +201,13 @@ flutter run -d macos   # 或 android / ios / windows / linux
 | <kbd>→</kbd> / <kbd>←</kbd> | 快进 / 快退 5 秒 |
 | <kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>←</kbd> | 下一首 / 上一首 |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | 音量 ±5% |
-| <kbd>L</kbd> / <kbd>Q</kbd> / <kbd>C</kbd> | 打开播放页的歌词 / 队列 / 评论面板 |
+| <kbd>L</kbd> / <kbd>Q</kbd> | 打开播放页的歌词 / 队列面板（再次按下切回封面） |
 | <kbd>M</kbd> / <kbd>F</kbd> / <kbd>Esc</kbd> | 静音 / 全屏 / 关闭播放页 |
 
 ## 开发与测试
 
 ```bash
-flutter test                                    # 33 个测试文件，297 个用例
+flutter test                                    # 37 个测试文件，279 个用例（另有 1 个跳过）
 flutter test integration_test/engine_in_app_test.dart -d macos
 cd packages/amusic_engine/rust && cargo test    # 40 个引擎单测
 cargo run --release --example bench             # 各 DSP 阶段 CPU 占用
@@ -207,12 +217,12 @@ cargo run --release --example bench             # 各 DSP 阶段 CPU 占用
 
 ## 发布
 
-推送 `v*` tag 触发 `.github/workflows/release.yml`，五个平台并行打包并上传到 GitHub Releases：
+推送 `v*` tag 触发 `.github/workflows/release.yml`，五个平台并行打包并上传到 GitHub Releases（CI 从仓库 secrets 注入 `OPENAPI_APP_ID` / `OPENAPI_APP_SECRET` / `OPENAPI_RSA_PRI_KEY`）：
 
 | 平台 | 产物 | 说明 |
 | --- | --- | --- |
-| Android | `app-arm64-v8a-release.apk` | 仅 arm64；CI 用仓库 secrets 里的 keystore 签名，本地没有 keystore 时回落 debug 签名 |
-| macOS | `aMusic-macos.zip` | 未签名未公证，首次运行需手动放行 |
+| Android | `app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk` | 分 ABI 打包；CI 用仓库 secrets 里的 keystore 签名，本地没有 keystore 时回落 debug 签名 |
+| macOS | `aMusic-macos-arm64.zip` / `aMusic-macos-x64.zip` | 分架构瘦身打包，ad-hoc 签名未公证，首次运行需手动放行 |
 | iOS | `aMusic-ios-unsigned.ipa` | 未签名，需自行重签名后安装 |
 | Windows | `aMusic-windows-x64.zip` | release 目录压缩包，非安装器 |
 | Linux | `aMusic-linux-x64.tar.gz` | 运行依赖 ALSA 与 GTK |
@@ -243,7 +253,7 @@ android/ ios/ macos/ windows/ linux/
 
 ### 内容版权：归原权利人所有
 
-- 歌曲音频、专辑封面、歌词、评论、榜单等全部内容来自网易云音乐，其著作权归**网易公司及相关权利人**所有。本项目与网易公司无任何关联，不是官方客户端，也未获得任何授权或许可。
+- 歌曲音频、专辑封面、歌词、榜单等全部内容来自网易云音乐，其著作权归**网易公司及相关权利人**所有。本项目与网易公司无任何关联，不是官方客户端，也未获得任何授权或许可。
 - 本项目**不托管、不存储、不分发**任何音频或媒体内容：仓库内没有任何服务端代码，也不包含任何曲库资源。所有数据均由客户端在使用者**自己登录的网易云账号**下实时向官方接口请求，会员与版权限制照常生效。
 - 本项目不提供、也不鼓励任何绕过版权或会员限制的手段。若某首歌需要会员或已被下架，客户端只会如实提示「暂无版权」。
 - 本地缓存仅存在于使用者自己的设备上，用于减少重复请求，请自行遵守所在地区法律与网易云的服务条款。
