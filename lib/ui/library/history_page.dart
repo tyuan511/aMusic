@@ -146,7 +146,7 @@ class _HistoryPageState extends State<HistoryPage> {
     final week = _source == HistorySource.week;
     return AsyncView<List<PlayRecordEntry>>(
       load: () async {
-        final records = await app.library.playRecord(week: week);
+        final records = await app.library.playRecord();
         _remote.value = [for (final record in records) record.song];
         return records;
       },

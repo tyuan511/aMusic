@@ -279,23 +279,14 @@ class _WideCenter extends StatelessWidget {
             builder: (context, radio, _) => Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (radio == RadioKind.fm)
-                  RoundIconButton(
-                    icon: AppIcons.thumbDown,
-                    tooltip: '不喜欢',
-                    size: 34,
-                    color: Colors.transparent,
-                    onPressed: player.fmTrash,
-                  )
-                else
-                  RoundIconButton(
-                    icon: AppIcons.shuffle,
-                    tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
-                    size: 34,
-                    color: Colors.transparent,
-                    iconColor: queue.shuffle ? s.lime : null,
-                    onPressed: radio == null ? player.toggleShuffle : null,
-                  ),
+                RoundIconButton(
+                  icon: AppIcons.shuffle,
+                  tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
+                  size: 34,
+                  color: Colors.transparent,
+                  iconColor: queue.shuffle ? s.lime : null,
+                  onPressed: radio == null ? player.toggleShuffle : null,
+                ),
                 const SizedBox(width: 6),
                 RoundIconButton(
                   icon: AppIcons.skipPrevious,

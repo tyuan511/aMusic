@@ -1,14 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart' as crypto;
-import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../core/errors.dart';
 import '../models/album.dart';
 import '../models/artist.dart';
-import '../models/comment.dart';
-import '../models/comment_target.dart';
 import '../models/discovery.dart';
 import '../models/json_utils.dart';
 import '../models/lyric.dart';
@@ -18,21 +12,36 @@ import '../models/playlist.dart';
 import '../models/search.dart';
 import '../models/song.dart';
 import '../models/user.dart';
-import 'netease_client.dart';
+import 'openapi_client.dart';
+import 'openapi_config.dart';
 
-/// Result of polling the QR login endpoint.
+/// Result of polling the OpenAPI QR login endpoint.
 enum QrLoginState { waiting, scanned, confirmed, expired, riskControl, unknown }
 
 class QrLoginResult {
-  const QrLoginResult(this.state, {this.code, this.message});
+  const QrLoginResult(
+    this.state, {
+    this.code,
+    this.message,
+    this.accessToken,
+    this.refreshToken,
+    this.expireTimeMs,
+  });
 
   final QrLoginState state;
-
-  /// Raw server code (800-803, 8821...).
   final int? code;
   final String? message;
+  final String? accessToken;
+  final String? refreshToken;
+  final int? expireTimeMs;
 
-  static QrLoginResult fromCode(int? code, {String? message}) => QrLoginResult(
+  static QrLoginResult fromCode(
+    int? code, {
+    String? message,
+    String? accessToken,
+    String? refreshToken,
+    int? expireTimeMs,
+  }) => QrLoginResult(
     switch (code) {
       800 => QrLoginState.expired,
       801 => QrLoginState.waiting,
@@ -43,7 +52,18 @@ class QrLoginResult {
     },
     code: code,
     message: message,
+    accessToken: accessToken,
+    refreshToken: refreshToken,
+    expireTimeMs: expireTimeMs,
   );
+}
+
+/// QR ticket returned by `/openapi/music/basic/user/oauth2/qrcodekey/get/v2`.
+class QrCodeTicketData {
+  const QrCodeTicketData({required this.key, required this.url});
+
+  final String key;
+  final String url;
 }
 
 /// Play url plus the quality that was actually granted.
@@ -58,714 +78,485 @@ class PlayUrl {
   });
 
   final String url;
-
-  /// Level NetEase granted (`level`), may be lower than requested.
   final String? level;
-
-  /// Only a preview clip (`freeTrialInfo` present), usually 30 s.
   final bool isTrial;
   final int bitrate;
-
-  /// File size in bytes, when reported.
   final int? size;
-
-  /// `mp3` / `flac`...
   final String? type;
 
   AudioLevel get grantedLevel => AudioLevel.fromValue(level);
 
-  static PlayUrl? fromJson(Map<String, dynamic> item) {
-    final url = jsonText(item['url']);
-    final code = jsonIntOrNull(item['code']);
-    if (url == null || (code != null && code != 200)) return null;
+  static PlayUrl? fromOpenApi(Map<String, dynamic> item) {
+    final url = jsonText(item['playUrl']) ?? jsonText(item['url']);
+    if (url == null) return null;
     return PlayUrl(
       url: url,
       level: jsonText(item['level']),
-      isTrial: item['freeTrialInfo'] != null,
+      isTrial: jsonBool(item['freeTrailFlag']) || item['freeTrail'] != null,
       bitrate: jsonInt(item['br']),
-      size: jsonIntOrNull(item['size']),
+      size: jsonIntOrNull(item['songSize'] ?? item['size']),
       type: jsonText(item['type']),
     );
   }
 }
 
-/// Every NetEase endpoint the app uses, with the encryption scheme each one
-/// expects. Requests go straight to the official hosts from the device.
+/// Pure OpenAPI implementation of the NetEase Cloud Music car edition endpoints
+/// (`https://openapi.music.163.com/openapi/...`).
 class NcmApi {
   NcmApi(this._client);
 
-  final NeteaseClient _client;
+  final OpenApiClient _client;
 
-  NeteaseClient get client => _client;
+  OpenApiClient get client => _client;
 
-  /// Called (at most once per 30 s) when an authenticated request answered
-  /// 301, i.e. the stored `MUSIC_U` may have expired. The session layer
-  /// re-validates and signs out if needed.
-  void Function()? onSessionExpired;
-  DateTime? _lastExpiryNotice;
+  /// Forwarded to [OpenApiClient.onSessionExpired].
+  set onSessionExpired(void Function()? callback) =>
+      _client.onSessionExpired = callback;
 
-  /// Batch size of `/api/v3/song/detail`.
-  static const int songDetailBatch = 500;
+  // In-memory maps from integer `originalId` -> opaque 32-char OpenAPI `id`.
+  final Map<int, String> _songOpenIds = {};
+  final Map<int, String> _playlistOpenIds = {};
+  final Map<int, String> _albumOpenIds = {};
+  final Map<int, String> _artistOpenIds = {};
 
-  /// Parallel song/detail requests.
-  static const int songDetailConcurrency = 4;
+  static const int _pageLimit = 50;
 
-  /// Sends a request and rejects a non-200 business code.
-  /// [webFallback] sends the request as the PC client first (eapi) and only
-  /// retries as the web client (weapi) when the PC call is rejected: the web
-  /// scheme is the one NetEase risk-controls (-462) most often.
-  Future<Map<String, dynamic>> _call(
-    String uri,
-    Map<String, dynamic> data, {
-    CryptoMode crypto = CryptoMode.eapi,
-    Set<int> allowedCodes = const {200},
-    bool notifyExpiry = true,
-    bool webFallback = false,
-  }) async {
-    if (webFallback) {
-      try {
-        return await _send(
-          uri,
-          data,
-          CryptoMode.eapi,
-          allowedCodes,
-          notifyExpiry: false,
-        );
-      } on ApiException catch (error) {
-        debugPrint('[api] $uri eapi rejected ($error), retrying as weapi');
-      }
-      crypto = CryptoMode.weapi;
+  void rememberSong(Song song) {
+    final oid = song.openId;
+    if (song.id > 0 && oid != null && oid.isNotEmpty) {
+      _songOpenIds[song.id] = oid;
     }
-    return _send(uri, data, crypto, allowedCodes, notifyExpiry: notifyExpiry);
+    final alOid = song.album.openId;
+    if (song.album.id > 0 && alOid != null && alOid.isNotEmpty) {
+      _albumOpenIds[song.album.id] = alOid;
+    }
+    for (final artist in song.artists) {
+      final aOid = artist.openId;
+      if (artist.id > 0 && aOid != null && aOid.isNotEmpty) {
+        _artistOpenIds[artist.id] = aOid;
+      }
+    }
   }
 
-  Future<Map<String, dynamic>> _send(
-    String uri,
-    Map<String, dynamic> data,
-    CryptoMode crypto,
-    Set<int> allowedCodes, {
-    required bool notifyExpiry,
+  void rememberPlaylist(Playlist playlist) {
+    final oid = playlist.openId;
+    if (playlist.id > 0 && oid != null && oid.isNotEmpty) {
+      _playlistOpenIds[playlist.id] = oid;
+    }
+    for (final song in playlist.tracks) {
+      rememberSong(song);
+    }
+  }
+
+  void rememberAlbum(Album album) {
+    final oid = album.openId;
+    if (album.id > 0 && oid != null && oid.isNotEmpty) {
+      _albumOpenIds[album.id] = oid;
+    }
+    for (final artist in album.artists) {
+      final aOid = artist.openId;
+      if (artist.id > 0 && aOid != null && aOid.isNotEmpty) {
+        _artistOpenIds[artist.id] = aOid;
+      }
+    }
+    for (final song in album.tracks) {
+      rememberSong(song);
+    }
+  }
+
+  void rememberArtist(Artist artist) {
+    final oid = artist.openId;
+    if (artist.id > 0 && oid != null && oid.isNotEmpty) {
+      _artistOpenIds[artist.id] = oid;
+    }
+  }
+
+  void rememberArtistDetail(ArtistDetail detail) {
+    final oid = detail.openId;
+    if (detail.id > 0 && oid != null && oid.isNotEmpty) {
+      _artistOpenIds[detail.id] = oid;
+    }
+  }
+
+  String _resolveOpenId(
+    int id,
+    String? explicit,
+    Map<int, String> cache,
+    String kind,
+  ) {
+    if (explicit != null && explicit.isNotEmpty) {
+      if (id > 0) cache[id] = explicit;
+      return explicit;
+    }
+    final cached = cache[id];
+    if (cached != null && cached.isNotEmpty) return cached;
+    throw ApiException(null, '缺少$kind标识，请返回列表重新进入');
+  }
+
+  List<Song> _recordSongs(List<Song> songs) {
+    for (final s in songs) {
+      rememberSong(s);
+    }
+    return songs;
+  }
+
+  List<Playlist> _recordPlaylists(List<Playlist> playlists) {
+    for (final p in playlists) {
+      rememberPlaylist(p);
+    }
+    return playlists;
+  }
+
+  List<Album> _recordAlbums(List<Album> albums) {
+    for (final a in albums) {
+      rememberAlbum(a);
+    }
+    return albums;
+  }
+
+  List<Artist> _recordArtists(List<Artist> artists) {
+    for (final a in artists) {
+      rememberArtist(a);
+    }
+    return artists;
+  }
+
+  Future<Map<String, dynamic>> _call(
+    String path,
+    Map<String, dynamic> bizParams, {
+    Set<int> allowedCodes = const {200},
+    bool requireToken = true,
   }) async {
-    final body = await _client.request(uri, Map.of(data), crypto: crypto);
-    final code =
-        jsonIntOrNull(body['code']) ?? jsonIntOrNull(body['status']) ?? 200;
+    final body = await _client.post(
+      path,
+      bizParams,
+      requireToken: requireToken,
+    );
+    final code = jsonIntOrNull(body['code']) ?? 200;
     if (!allowedCodes.contains(code)) {
       final message = jsonText(
         body['message'] ?? body['msg'] ?? body['errmsg'],
       );
-      final error = ApiException.fromCode(code, message);
-      if (error is SessionExpiredException && notifyExpiry) _noticeExpiry();
-      throw error;
+      throw ApiException.fromCode(code, message);
     }
     return body;
   }
 
-  void _noticeExpiry() {
-    if (!_client.cookies.isLoggedIn) return;
-    final now = DateTime.now();
-    final last = _lastExpiryNotice;
-    if (last != null && now.difference(last) < const Duration(seconds: 30)) {
-      return;
-    }
-    _lastExpiryNotice = now;
-    onSessionExpired?.call();
-  }
-
   // ---------------------------------------------------------------- auth
 
-  Future<String> loginQrKey() async {
-    final body = await _call('/api/login/qrcode/unikey', {'type': 3});
-    final key = body['unikey'] as String?;
-    if (key == null || key.isEmpty) {
+  Future<QrCodeTicketData> loginQrKey({String expiredKey = ''}) async {
+    final body = await _call(
+      '/openapi/music/basic/user/oauth2/qrcodekey/get/v2',
+      {'type': 2, 'expiredKey': expiredKey},
+    );
+    final data = jsonMap(body['data']);
+    final key = jsonText(data?['uniKey']);
+    final url = jsonText(data?['qrCodeUrl']);
+    if (key == null || url == null) {
       throw const ApiException(null, '获取登录二维码失败');
     }
-    return key;
+    return QrCodeTicketData(key: key, url: url);
   }
 
-  /// The server answers with 800/801/802/803 (8821 on risk control), so
-  /// those are not errors.
   Future<QrLoginResult> checkQrLogin(String key) async {
-    final body = await _client.request('/api/login/qrcode/client/login', {
-      'key': key,
-      'type': 3,
-    });
-    // On 803 the token can arrive only in the body's `cookie` text instead of
-    // a `set-cookie` header.
-    final cookie = jsonText(body['cookie']);
-    if (body['code'] == 803 && cookie != null && cookie.isNotEmpty) {
-      final parsed = NeteaseCookies.parse(cookie);
-      if ((parsed['MUSIC_U'] ?? '').isNotEmpty) {
-        _client.cookies.restore({..._client.cookies.snapshot(), ...parsed});
+    final body = await _call(
+      '/openapi/music/basic/oauth2/device/login/qrcode/get',
+      {'key': key, 'clientId': OpenApiConfig.appId},
+    );
+    final data = jsonMap(body['data']) ?? const <String, dynamic>{};
+    final status = jsonIntOrNull(data['status']);
+    final msg = jsonText(data['msg']);
+
+    String? accessToken;
+    String? refreshToken;
+    int? expireTimeMs;
+
+    final rawToken = data['accessToken'];
+    if (rawToken is Map) {
+      accessToken = jsonText(rawToken['accessToken']);
+      refreshToken = jsonText(rawToken['refreshToken']);
+      final abs = jsonIntOrNull(rawToken['expiresTime']);
+      final rel = jsonIntOrNull(rawToken['expireTime']);
+      if (abs != null && abs > 1000000000000) {
+        expireTimeMs = abs;
+      } else if (rel != null && rel > 0) {
+        expireTimeMs =
+            rel > 1000000000000 ? rel : _client.nowMs + rel * 1000;
       }
+    } else if (rawToken is String && rawToken.isNotEmpty) {
+      accessToken = rawToken;
     }
+
     return QrLoginResult.fromCode(
-      jsonIntOrNull(body['code']),
-      message: jsonText(body['message']),
+      status,
+      message: msg,
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      expireTimeMs: expireTimeMs,
     );
   }
 
-  /// `null` when there is no valid session. Uses the account endpoint of the
-  /// PC client (eapi), the same route the official clients call.
-  ///
-  /// Risk control (-462) is thrown as [RiskControlException] instead of being
-  /// reported as "signed out", so a temporary block never drops a session.
   Future<UserProfile?> loginStatus() async {
+    if (!_client.hasUserToken) return null;
     try {
       final body = await _call(
-        '/api/w/nuser/account/get',
+        '/openapi/music/basic/user/profile/get/v2',
         {},
-        allowedCodes: const {200, 301, 250},
-        notifyExpiry: false,
+        allowedCodes: const {200, 301, 1406, 1408},
       );
-      final profile = jsonMap(body['profile']);
-      if (profile == null) return null;
-      final parsed = UserProfile.fromJson(profile);
-      return parsed.id > 0 ? parsed : null;
+      final code = jsonIntOrNull(body['code']);
+      if (code != 200) return null;
+      final data = jsonMap(body['data']);
+      if (data == null) return null;
+      final parsed = UserProfile.fromJson(data);
+      return parsed.id > 0 || parsed.nickname.isNotEmpty ? parsed : null;
     } on SessionExpiredException {
       return null;
     }
   }
 
-  Future<void> logout() => _call('/api/logout', {}, notifyExpiry: false);
-
-  /// Extends the life of the current `MUSIC_U`; new cookies arrive through
-  /// `set-cookie`. Throws [SessionExpiredException] when the token is dead.
-  ///
-  /// The PC scheme is tried first and the web one only when it is rejected:
-  /// a token the server still accepts on one of the two routes is kept, so a
-  /// blocked route never reads as "expired".
-  Future<void> refreshToken() => _call(
-    '/api/login/token/refresh',
-    {},
-    notifyExpiry: false,
-    webFallback: true,
-  );
-
-  /// Sends an SMS verification code. Uses the endpoint of the official PC
-  /// client (`/api/sms/captcha/sent`, eapi); probed live: answers 400 for a
-  /// malformed number, so the route and crypto are accepted.
-  Future<void> sendSmsCode(String phone, {int countryCode = 86}) async {
-    try {
-      await _call('/api/sms/captcha/sent', {
-        'cellphone': phone.trim(),
-        'ctcode': '$countryCode',
-      }, notifyExpiry: false);
-    } on ApiException catch (error) {
-      throw _loginError(error);
-    }
-  }
-
-  /// SMS code login. Returns the signed in profile.
-  Future<UserProfile> signInWithSms(
-    String phone,
-    String code, {
-    int countryCode = 86,
-  }) => _cellphoneLogin(phone, countryCode, {'captcha': code.trim()});
-
-  /// Password login (md5 hashed before sending). NetEase applies heavy risk
-  /// control to it; [RiskControlException] tells the user to use QR / SMS.
-  Future<UserProfile> signInWithPassword(
-    String phone,
-    String password, {
-    int countryCode = 86,
-  }) => _cellphoneLogin(phone, countryCode, {
-    'password': crypto.md5.convert(utf8.encode(password)).toString(),
-  });
-
-  Future<UserProfile> _cellphoneLogin(
-    String phone,
-    int countryCode,
-    Map<String, String> secret,
-  ) async {
-    final Map<String, dynamic> body;
-    try {
-      // eapi: the weapi variant is answered with -462 for most devices.
-      body = await _call('/api/w/login/cellphone', {
-        'type': '1',
-        'https': 'true',
-        'phone': phone.trim(),
-        'countrycode': '$countryCode',
-        'remember': 'true',
-        ...secret,
-      }, notifyExpiry: false);
-    } on ApiException catch (error) {
-      throw _loginError(error);
-    }
-    final profile = jsonMap(body['profile']);
-    if (profile != null) {
-      final parsed = UserProfile.fromJson(profile);
-      if (parsed.id > 0) return parsed;
-    }
-    // Some responses only carry `account`; the cookie is stored already.
-    final status = await loginStatus();
-    if (status == null) throw const ApiException(null, '登录失败，请稍后再试');
-    return status;
-  }
-
-  static ApiException _loginError(ApiException error) {
-    if (error is SessionExpiredException ||
-        error is RiskControlException ||
-        error is RateLimitedException) {
-      return error;
-    }
-    return switch (error.code) {
-      400 => const ApiException(400, '手机号格式不正确'),
-      501 => const ApiException(501, '账号不存在'),
-      502 => const ApiException(502, '密码错误'),
-      503 => const ApiException(503, '验证码错误'),
-      509 => const ApiException(509, '密码错误次数过多，请稍后再试'),
-      _ => error,
-    };
-  }
+  Future<bool> refreshToken() => _client.refreshUserToken();
 
   // ---------------------------------------------------------------- user
 
-  Future<UserDetail> userDetail(int uid) async {
-    final body = await _call('/api/v1/user/detail/$uid', {}, webFallback: true);
-    return UserDetail.fromJson(body);
+  Future<UserDetail> userDetail() async {
+    final body = await _call('/openapi/music/basic/user/profile/get/v2', {});
+    final data = jsonMap(body['data']) ?? const <String, dynamic>{};
+    return UserDetail.fromJson(data);
   }
 
-  /// Every playlist of [uid] (created + collected). Pages through the
-  /// endpoint until `more` is false, so there is no silent cap.
-  Future<List<Playlist>> userPlaylists(int uid) async {
-    const limit = 1000;
+  /// Fetches the user's liked, created, and subscribed playlists.
+  Future<UserCollections> userCollections() async {
+    final results = await Future.wait([
+      _call('/openapi/music/basic/playlist/star/get/v2', {})
+          .then<Playlist?>((body) {
+            final data = jsonMap(body['data']);
+            if (data == null) return null;
+            final pl = Playlist.fromJson(data);
+            rememberPlaylist(pl);
+            return pl;
+          })
+          .catchError((Object _) => null, test: (e) => e is AppException),
+      _fetchPagedPlaylists('/openapi/music/basic/playlist/created/get/v2'),
+      _fetchPagedPlaylists('/openapi/music/basic/playlist/subed/get/v2'),
+    ]);
+
+    final liked = results[0] as Playlist?;
+    final createdAll = results[1] as List<Playlist>;
+    final collected = results[2] as List<Playlist>;
+
+    final created = [
+      for (final pl in createdAll)
+        if (!pl.isLikedSongs && pl.id != liked?.id) pl,
+    ];
+    return UserCollections(
+      liked: liked ?? createdAll.where((p) => p.isLikedSongs).firstOrNull,
+      created: created,
+      collected: collected,
+    );
+  }
+
+  Future<List<Playlist>> _fetchPagedPlaylists(String path) async {
     final result = <Playlist>[];
-    final seen = <int>{};
-    for (var offset = 0; offset < 20000; offset += limit) {
-      final body = await _call('/api/user/playlist', {
-        'uid': uid,
-        'limit': limit,
-        'offset': offset,
-        'includeVideo': true,
-      }, webFallback: true);
-      final page = Playlist.listFrom(body['playlist']);
-      for (final playlist in page) {
-        if (seen.add(playlist.id)) result.add(playlist);
+    final seen = <String>{};
+    for (var offset = 0; offset < 2000; offset += _pageLimit) {
+      final body = await _call(path, {'limit': _pageLimit, 'offset': offset});
+      final data = jsonMap(body['data']);
+      final page = _recordPlaylists(Playlist.listFrom(data?['records']));
+      for (final pl in page) {
+        final key = pl.openId ?? '${pl.id}';
+        if (seen.add(key)) result.add(pl);
       }
-      if (body['more'] != true || page.isEmpty) break;
+      final total = jsonInt(data?['recordCount']);
+      if (page.isEmpty || (total > 0 && result.length >= total)) break;
+      if (page.length < _pageLimit) break;
     }
     return result;
   }
 
-  /// Creates a playlist on the signed in account.
-  Future<Playlist> createPlaylist(String name, {bool private = false}) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) throw const ApiException(null, '歌单名不能为空');
-    if (trimmed.runes.length > 40) {
-      throw const ApiException(null, '歌单名不能超过 40 个字');
-    }
-    final body = await _call('/api/playlist/create', {
-      'name': trimmed,
-      'privacy': private ? '10' : '0',
-      'type': 'NORMAL',
-    }, webFallback: true);
-    final raw = jsonMap(body['playlist']);
-    final id = jsonInt(raw?['id'] ?? body['id']);
-    if (id <= 0) throw const ApiException(null, '创建歌单失败');
-    return raw != null
-        ? Playlist.fromJson(raw)
-        : Playlist(id: id, name: trimmed, privacy: private ? 10 : 0);
-  }
-
-  Future<void> deletePlaylist(int id) async {
-    await _call('/api/playlist/remove', {'ids': '[$id]'}, webFallback: true);
-  }
-
-  Future<void> addToPlaylist(int playlistId, List<int> songIds) =>
-      _manipulateTracks('add', playlistId, songIds);
-
-  Future<void> removeFromPlaylist(int playlistId, List<int> songIds) =>
-      _manipulateTracks('del', playlistId, songIds);
-
-  Future<void> _manipulateTracks(
-    String op,
-    int playlistId,
-    List<int> songIds,
-  ) async {
-    final ids = songIds.where((id) => id > 0).toSet().toList();
-    if (ids.isEmpty) return;
-    Future<void> send(List<int> trackIds) =>
-        _call('/api/playlist/manipulate/tracks', {
-          'op': op,
-          'pid': playlistId,
-          // A JSON array as a string, not a form list.
-          'trackIds': jsonEncode(trackIds),
-          'imme': 'true',
-        }, webFallback: true);
-    try {
-      await send(ids);
-    } on ApiException catch (error) {
-      if (error.code == 502 && op == 'add') {
-        throw const ApiException(502, '歌曲已在歌单中');
-      }
-      // Known server quirk: 512 succeeds when the ids are sent twice.
-      if (error.code == 512) return send([...ids, ...ids]);
-      rethrow;
-    }
-  }
-
-  /// Collects (`subscribe = true`) or un-collects a playlist.
-  Future<void> subscribePlaylist(int id, {required bool subscribe}) async {
+  Future<void> subscribePlaylist(
+    int id, {
+    String? openId,
+    required bool subscribe,
+  }) async {
+    final oid = _resolveOpenId(id, openId, _playlistOpenIds, '歌单');
     await _call(
-      subscribe ? '/api/playlist/subscribe' : '/api/playlist/unsubscribe',
-      {'id': id},
-      webFallback: true,
+      subscribe
+          ? '/openapi/music/basic/playlist/sub/v2'
+          : '/openapi/music/basic/playlist/unsub/v2',
+      {'id': oid},
     );
   }
 
-  /// Listening history ranking. [week] `true` for the last week, `false` for
-  /// all time. Needs login (or a public record).
-  Future<List<PlayRecordEntry>> playRecord(int uid, {bool week = true}) async {
-    final body = await _call('/api/v1/play/record', {
-      'uid': uid,
-      'type': week ? 1 : 0,
-    }, webFallback: true);
-    return parsePlayRecord(week ? body['weekData'] : body['allData']);
+  /// Recent play history from OpenAPI `/openapi/music/basic/song/play/record/list`.
+  Future<List<PlayRecordEntry>> playRecord() async {
+    final body = await _call('/openapi/music/basic/song/play/record/list', {
+      'limit': 100,
+      'offset': 0,
+    });
+    final data = jsonMap(body['data']);
+    final entries = parsePlayRecord(data?['songListVo']);
+    for (final e in entries) {
+      rememberSong(e.song);
+    }
+    return entries;
   }
 
-  /// Reports a finished play so it counts in the account's history.
-  /// [seconds] is the time actually listened.
-  Future<void> scrobble(int songId, {int? sourceId, int seconds = 0}) async {
-    await _call('/api/feedback/weblog', {
-      'logs': jsonEncode([
-        {
-          'action': 'play',
-          'json': {
-            'download': 0,
-            'end': 'playend',
-            'id': songId,
-            'sourceId': '${sourceId ?? ''}',
-            'time': seconds,
-            'type': 'song',
-            'wifi': 0,
-            'source': 'list',
-            'mainsite': 1,
-            'content': '',
-          },
-        },
-      ]),
-    }, webFallback: true);
+  /// Structured play report matching `PlayBiLogApi.logEnd`.
+  Future<void> scrobble(
+    int songId, {
+    String? songOpenId,
+    int? sourceId,
+    int seconds = 0,
+    int bitrate = 320000,
+  }) async {
+    final oid = _songOpenIds[songId] ?? songOpenId;
+    if (oid == null || oid.isEmpty) return;
+    final now = _client.nowMs;
+    final startMs = now - seconds * 1000;
+    await _call('/openapi/music/basic/play/data/record', {
+      'action': 'play',
+      'bitrate': bitrate,
+      'file': 0,
+      'type': 'song',
+      'startLogTime': startMs,
+      'id': oid,
+      'time': seconds.toDouble(),
+      'end': 'playend',
+      'alg': '',
+      'sourceId': sourceId?.toString() ?? '',
+      'sourceType': sourceId != null ? 'playlist' : '',
+    });
   }
 
   // ------------------------------------------------------------ library
 
-  /// Full playlist: every id in `trackIds` is resolved (song/detail in
-  /// batches of [songDetailBatch], [songDetailConcurrency] in parallel,
-  /// original order kept), with privileges applied.
-  Future<Playlist> playlistDetail(int id) async {
-    final body = await _call('/api/v6/playlist/detail', {
-      'id': id,
-      'n': 100000,
-      's': 8,
-    });
-    final raw = jsonMap(body['playlist']);
+  Future<Playlist> playlistDetail(int id, {String? openId}) async {
+    final oid = _resolveOpenId(id, openId, _playlistOpenIds, '歌单');
+    final detailBody = await _call(
+      '/openapi/music/basic/playlist/detail/get/v2',
+      {'playlistId': oid},
+    );
+    final raw = jsonMap(detailBody['data']);
     if (raw == null) throw const ApiException(null, '歌单不存在');
     final playlist = Playlist.fromJson(raw);
-    final privileges = jsonMaps(body['privileges']);
-    final privById = {for (final p in privileges) jsonInt(p['id']): p};
-    final given = [
-      for (final track in jsonMaps(raw['tracks']))
-        Song.fromJson(track, privilege: privById[jsonInt(track['id'])]),
-    ];
-    final ids = playlist.trackIds;
-    if (ids.isEmpty || given.length >= ids.length) {
-      return playlist.copyWith(tracks: given);
-    }
-    final known = {for (final song in given) song.id: song};
-    final missing = [
-      for (final trackId in ids)
-        if (!known.containsKey(trackId)) trackId,
-    ];
-    for (final song in await songDetails(missing)) {
-      known[song.id] = song;
-    }
+    rememberPlaylist(playlist);
+
+    final tracks = await _fetchAllPlaylistSongs(oid, playlist.trackCount);
     return playlist.copyWith(
-      tracks: [for (final trackId in ids) ?known[trackId]],
+      openId: oid,
+      tracks: tracks,
+      trackCount: tracks.isNotEmpty ? tracks.length : playlist.trackCount,
     );
   }
 
-  /// `/api/v3/song/detail` for any number of [ids]: batches of
-  /// [songDetailBatch], at most [songDetailConcurrency] in flight, result in
-  /// the order of [ids] (ids NetEase does not know are skipped).
-  Future<List<Song>> songDetails(List<int> ids) async {
-    if (ids.isEmpty) return const [];
-    final batches = <List<int>>[
-      for (var start = 0; start < ids.length; start += songDetailBatch)
-        ids.sublist(
-          start,
-          start + songDetailBatch > ids.length
-              ? ids.length
-              : start + songDetailBatch,
-        ),
-    ];
-    final pages = await _pool(batches, songDetailConcurrency, (batch) async {
-      final body = await _call('/api/v3/song/detail', {
-        'c': jsonEncode([
-          for (final id in batch) {'id': id},
-        ]),
+  Future<List<Song>> _fetchAllPlaylistSongs(String openId, int hintCount) async {
+    const batch = 100;
+    final limitTotal = hintCount > 0 ? hintCount : 500;
+    final tracks = <Song>[];
+    final seen = <int>{};
+    for (var offset = 0; offset < limitTotal && offset < 2000; offset += batch) {
+      final body = await _call('/openapi/music/basic/playlist/song/list/get/v3', {
+        'playlistId': openId,
+        'limit': batch,
+        'offset': offset,
       });
-      return Song.listWithPrivileges(body['songs'], body['privileges']);
-    });
-    final byId = {
-      for (final page in pages)
-        for (final song in page) song.id: song,
-    };
-    return [for (final id in ids) ?byId[id]];
-  }
-
-  /// Runs [task] over [inputs] with at most [concurrency] running, results
-  /// in input order.
-  static Future<List<R>> _pool<T, R>(
-    List<T> inputs,
-    int concurrency,
-    Future<R> Function(T input) task,
-  ) async {
-    final results = List<R?>.filled(inputs.length, null);
-    var next = 0;
-    Future<void> worker() async {
-      while (next < inputs.length) {
-        final index = next++;
-        results[index] = await task(inputs[index]);
+      final page = _recordSongs(Song.listFrom(body['data']));
+      if (page.isEmpty) break;
+      for (final s in page) {
+        if (s.id == 0 || seen.add(s.id)) tracks.add(s);
       }
+      if (page.length < batch) break;
     }
-
-    await Future.wait([
-      for (var i = 0; i < concurrency && i < inputs.length; i++) worker(),
-    ]);
-    return results.cast<R>();
-  }
-
-  /// Playlists recommended for the signed in user.
-  Future<List<Playlist>> recommendPlaylists() async {
-    final body = await _call(
-      '/api/v1/discovery/recommend/resource',
-      {},
-      webFallback: true,
-    );
-    return Playlist.listFrom(body['recommend']);
-  }
-
-  /// Public "popular playlists" feed, works without an account.
-  Future<List<Playlist>> personalizedPlaylists({int limit = 30}) async {
-    final body = await _call('/api/personalized/playlist', {
-      'limit': limit,
-      'total': true,
-      'n': 1000,
-    }, webFallback: true);
-    return Playlist.listFrom(body['result']);
+    return tracks;
   }
 
   Future<List<Song>> dailyRecommendSongs() async {
-    final body = await _call('/api/v3/discovery/recommend/songs', {
-      'afresh': false,
-    }, webFallback: true);
-    final data = jsonMap(body['data']);
-    return Song.listWithPrivileges(data?['dailySongs'], data?['privileges']);
+    final body = await _call('/openapi/music/basic/recommend/songlist/get/v2', {
+      'limit': 30,
+    });
+    return _recordSongs(Song.listFrom(body['data']));
   }
 
   // ----------------------------------------------------------- discovery
 
-  /// Personal FM batch (needs login, a guest gets a generic batch).
   Future<List<Song>> personalFm() async {
-    final body = await _call('/api/v1/radio/get', {}, webFallback: true);
-    return Song.listFrom(body['data']);
+    final body = await _call('/openapi/music/basic/radio/fm/get/v2', {
+      'limit': 5,
+      'withPlayUrl': false,
+    });
+    return _recordSongs(Song.listFrom(body['data']));
   }
 
-  /// "不喜欢" in personal FM.
-  Future<void> fmTrash(int songId, {int seconds = 25}) async {
-    await _call('/api/radio/trash/add?alg=RT&songId=$songId&time=$seconds', {
-      'songId': songId,
-    }, webFallback: true);
-  }
-
-  /// Heart mode (心动模式) continuation for [songId] inside [playlistId]
-  /// (usually the liked songs playlist). Needs login.
-  Future<List<Song>> heartModeList(int songId, int playlistId) async {
-    final body = await _call('/api/playmode/intelligence/list', {
-      'songId': songId,
-      'type': 'fromPlayOne',
-      'playlistId': playlistId,
-      'startMusicId': songId,
-      'count': 20,
-    }, webFallback: true);
-    return [
-      for (final item in jsonMaps(body['data']))
-        Song.fromJson(
-          jsonMap(item['songInfo']) ?? jsonMap(item['song']) ?? item,
-          privilege: jsonMap(item['privilege']),
-        ),
-    ].where((song) => song.id > 0).toList(growable: false);
-  }
-
-  /// Every chart, official ones first as NetEase orders them.
   Future<List<Toplist>> toplists() async {
-    final body = await _call('/api/toplist/detail', {}, webFallback: true);
-    return Toplist.listFrom(body['list']);
+    final body = await _call('/openapi/music/basic/toplist/category/list', {});
+    final data = jsonMap(body['data']);
+    final lists = Toplist.listFromCategories(data?['categoryToplists']);
+    for (final t in lists) {
+      final oid = t.openId;
+      if (t.id > 0 && oid != null && oid.isNotEmpty) {
+        _playlistOpenIds[t.id] = oid;
+      }
+    }
+    return lists;
   }
 
   Future<PlaylistCatalogue> playlistCategories() async {
-    final body = await _call('/api/playlist/catalogue', {});
-    return PlaylistCatalogue.fromJson(body);
+    final body = await _call('/openapi/music/basic/playlist/square/tag/get', {});
+    return PlaylistCatalogue.fromOpenApiList(body['data']);
   }
 
-  /// Playlist square. [order] is `hot` or `new`.
   Future<PagedList<Playlist>> topPlaylists({
-    String cat = '全部',
-    String order = 'hot',
-    int limit = 50,
-    int offset = 0,
-  }) async {
-    final body = await _call('/api/playlist/list', {
-      'cat': cat,
-      'order': order,
-      'limit': limit,
-      'offset': offset,
-      'total': true,
-    }, webFallback: true);
-    final items = Playlist.listFrom(body['playlists']);
-    final total = jsonInt(body['total']);
-    return PagedList(
-      items: items,
-      total: total,
-      hasMore: PagedList.moreByTotal(
-        offset: offset,
-        received: items.length,
-        total: total,
-        serverMore: body['more'] is bool ? body['more'] as bool : null,
-      ),
-    );
-  }
-
-  /// Boutique playlists. Pass the previous page's [PagedList.cursor] as
-  /// [before] to continue.
-  Future<PagedList<Playlist>> highQualityPlaylists({
-    String cat = '全部',
-    int limit = 50,
-    int? before,
-  }) async {
-    final body = await _call('/api/playlist/highquality/list', {
-      'cat': cat,
-      'limit': limit,
-      'lasttime': before ?? 0,
-      'total': true,
-    }, webFallback: true);
-    final items = Playlist.listFrom(body['playlists']);
-    return PagedList(
-      items: items,
-      total: jsonInt(body['total']),
-      hasMore: body['more'] == true && items.isNotEmpty,
-      cursor: jsonIntOrNull(body['lasttime']),
-    );
-  }
-
-  /// Newest songs. [areaId]: 0 全部, 7 华语, 96 欧美, 8 日本, 16 韩国.
-  Future<List<Song>> newSongs({int areaId = 0}) async {
-    try {
-      final body = await _call('/api/v1/discovery/new/songs', {
-        'areaId': areaId,
-        'total': true,
-      }, webFallback: true);
-      final songs = Song.listFrom(body['data']);
-      if (songs.isNotEmpty) return songs;
-    } on ApiException catch (error) {
-      if (error is SessionExpiredException) rethrow;
-    }
-    final body = await _call('/api/personalized/newsong', {
-      'type': 'recommend',
-      'limit': 50,
-      'areaId': areaId,
-    }, webFallback: true);
-    return [
-      for (final item in jsonMaps(body['result']))
-        Song.fromJson(jsonMap(item['song']) ?? item),
-    ];
-  }
-
-  /// Newest albums. [area]: `ALL`, `ZH`, `EA`, `KR`, `JP`.
-  Future<PagedList<Album>> newAlbums({
-    String area = 'ALL',
+    String cat = '推荐',
     int limit = 30,
     int offset = 0,
   }) async {
-    final body = await _call('/api/album/new', {
+    final body = await _call('/openapi/music/basic/playlist/oftag/get/v2', {
+      'tag': cat,
       'limit': limit,
       'offset': offset,
-      'total': true,
-      'area': area,
-    }, webFallback: true);
-    final items = Album.listFrom(body['albums']);
-    final total = jsonInt(body['total']);
+    });
+    final data = jsonMap(body['data']);
+    final items = _recordPlaylists(Playlist.listFrom(data?['records']));
     return PagedList(
       items: items,
-      total: total,
-      hasMore: PagedList.moreByTotal(
-        offset: offset,
-        received: items.length,
-        total: total,
-      ),
+      total: offset + items.length,
+      hasMore: jsonBool(data?['hasMore']) && items.isNotEmpty,
     );
-  }
-
-  Future<List<HomeBanner>> banners() async {
-    final body = await _call('/api/v2/banner/get', {'clientType': 'pc'});
-    return HomeBanner.listFrom(body['banners']);
   }
 
   // ------------------------------------------------------------- search
 
-  Future<List<String>> hotSearchWords({int limit = 12}) async {
-    final body = await _call('/api/hotsearchlist/get', {}, webFallback: true);
-    final data = body['data'];
-    if (data is! List) return const [];
-    return data
-        .whereType<Map>()
-        .map((e) => e['searchWord'] as String? ?? '')
-        .where((word) => word.isNotEmpty)
-        .take(limit)
-        .toList(growable: false);
+  Future<List<String>> hotSearchWords({int limit = 15}) async {
+    final body = await _call('/openapi/music/basic/search/charts/list/get', {});
+    final items = jsonMaps(jsonMap(body['data'])?['items']);
+    return [
+      for (final item in items) ?jsonText(item['searchWord']),
+    ].take(limit).toList(growable: false);
   }
 
-  /// Keyword completions. Never throws.
   Future<List<String>> searchSuggest(String keywords) async {
-    if (keywords.trim().isEmpty) return const [];
+    final text = keywords.trim();
+    if (text.isEmpty) return const [];
     try {
-      final body = await _call('/api/search/suggest/keyword', {
-        's': keywords.trim(),
-      }, webFallback: true);
+      final body = await _call(
+        '/openapi/music/basic/search/suggest/keyword/get/v2',
+        {'keyword': text},
+      );
+      final suggests = jsonMaps(jsonMap(body['data'])?['suggests']);
       return [
-        for (final item in jsonMaps(jsonMap(body['result'])?['allMatch']))
-          ?jsonText(item['keyword']),
+        for (final item in suggests) ?jsonText(item['keyword']),
       ];
     } on AppException {
       return const [];
     }
   }
 
-  /// Keyword completions plus best matching songs / artists / albums /
-  /// playlists. Never throws; empty on failure.
   Future<SearchSuggestions> searchSuggestions(String keywords) async {
-    final text = keywords.trim();
-    if (text.isEmpty) return SearchSuggestions.empty;
-    final results = await Future.wait<Object?>([
-      searchSuggest(text),
-      _call('/api/search/suggest/web', {'s': text}, crypto: CryptoMode.weapi)
-          .then<Object?>((b) => b)
-          .catchError(
-            (Object _) => null,
-            test: (error) => error is AppException,
-          ),
-    ]);
-    final body = results[1] as Map<String, dynamic>?;
-    return SearchSuggestions.fromJson(
-      jsonMap(body?['result']),
-      keywords: results[0]! as List<String>,
-    );
-  }
-
-  /// Placeholder of the search box.
-  Future<DefaultSearchKeyword> defaultKeyword() async {
-    final body = await _call('/api/search/defaultkeyword/get', {});
-    return DefaultSearchKeyword.fromJson(body);
+    final words = await searchSuggest(keywords);
+    return words.isEmpty
+        ? SearchSuggestions.empty
+        : SearchSuggestions(keywords: words);
   }
 
   Future<({List<Song> songs, int total})> searchSongs(
@@ -773,15 +564,16 @@ class NcmApi {
     int limit = 30,
     int offset = 0,
   }) async {
-    final result = await _cloudsearch(keywords, 1, limit, offset);
-    if (result == null) return (songs: const <Song>[], total: 0);
-    final privileges = jsonMaps(result['privileges']);
-    final songs = Song.listFrom(
-      result['songs'],
-      privileges: privileges.isEmpty ? null : privileges,
-    );
-    final count = jsonIntOrNull(result['songCount']) ?? songs.length;
-    return (songs: songs, total: count);
+    if (keywords.trim().isEmpty) return (songs: const <Song>[], total: 0);
+    final body = await _call('/openapi/music/basic/search/song/get/v2', {
+      'keyword': keywords.trim(),
+      'limit': limit,
+      'offset': offset,
+    });
+    final data = jsonMap(body['data']) ?? const <String, dynamic>{};
+    final songs = _recordSongs(Song.listFrom(data['records']));
+    final total = jsonIntOrNull(data['recordCount']) ?? songs.length;
+    return (songs: songs, total: total);
   }
 
   Future<SearchPage<Album>> searchAlbums(
@@ -789,13 +581,11 @@ class NcmApi {
     int limit = 30,
     int offset = 0,
   }) => _searchPage(
+    '/openapi/music/basic/search/album/get/v2',
     keywords,
-    10,
     limit,
     offset,
-    'albums',
-    'albumCount',
-    Album.listFrom,
+    (raw) => _recordAlbums(Album.listFrom(raw)),
   );
 
   Future<SearchPage<Artist>> searchArtists(
@@ -803,13 +593,11 @@ class NcmApi {
     int limit = 30,
     int offset = 0,
   }) => _searchPage(
+    '/openapi/music/basic/search/artists/get/v2',
     keywords,
-    100,
     limit,
     offset,
-    'artists',
-    'artistCount',
-    Artist.listFrom,
+    (raw) => _recordArtists(Artist.listFrom(raw)),
   );
 
   Future<SearchPage<Playlist>> searchPlaylists(
@@ -817,28 +605,29 @@ class NcmApi {
     int limit = 30,
     int offset = 0,
   }) => _searchPage(
+    '/openapi/music/basic/search/playlist/get/v2',
     keywords,
-    1000,
     limit,
     offset,
-    'playlists',
-    'playlistCount',
-    Playlist.listFrom,
+    (raw) => _recordPlaylists(Playlist.listFrom(raw)),
   );
 
   Future<SearchPage<T>> _searchPage<T>(
+    String path,
     String keywords,
-    int type,
     int limit,
     int offset,
-    String listKey,
-    String countKey,
     List<T> Function(Object? raw) parse,
   ) async {
-    final result = await _cloudsearch(keywords, type, limit, offset);
-    if (result == null) return const PagedList.empty();
-    final items = parse(result[listKey]);
-    final total = jsonIntOrNull(result[countKey]) ?? items.length;
+    if (keywords.trim().isEmpty) return const PagedList.empty();
+    final body = await _call(path, {
+      'keyword': keywords.trim(),
+      'limit': limit,
+      'offset': offset,
+    });
+    final data = jsonMap(body['data']) ?? const <String, dynamic>{};
+    final items = parse(data['records']);
+    final total = jsonIntOrNull(data['recordCount']) ?? items.length;
     return PagedList(
       items: items,
       total: total,
@@ -850,173 +639,156 @@ class NcmApi {
     );
   }
 
-  Future<Map<String, dynamic>?> _cloudsearch(
-    String keywords,
-    int type,
-    int limit,
-    int offset,
-  ) async {
-    if (keywords.trim().isEmpty) return null;
-    final body = await _call('/api/cloudsearch/pc', {
-      's': keywords,
-      'type': type,
-      'limit': limit,
-      'offset': offset,
-      'total': true,
-    });
-    return jsonMap(body['result']);
-  }
-
   // -------------------------------------------------------------- artist
 
-  Future<ArtistDetail> artistDetail(int id) async {
-    try {
-      final body = await _call('/api/artist/head/info/get', {'id': id});
-      final detail = ArtistDetail.fromJson(body);
-      if (detail.id > 0) return detail;
-    } on ApiException catch (error) {
-      if (error is SessionExpiredException) rethrow;
-    }
-    // Legacy shape: `artist` at the top level (+ hotSongs, ignored here).
-    final body = await _call('/api/v1/artist/$id', {}, webFallback: true);
-    return ArtistDetail.fromJson(body);
+  Future<ArtistDetail> artistDetail(int id, {String? openId}) async {
+    final oid = _resolveOpenId(id, openId, _artistOpenIds, '歌手');
+    final body = await _call('/openapi/music/basic/artist/detail/get/v2', {
+      'artistId': oid,
+    });
+    final data = jsonMap(body['data']);
+    if (data == null) throw const ApiException(null, '歌手不存在');
+    final detail = ArtistDetail.fromJson(data);
+    rememberArtistDetail(detail);
+    return detail;
   }
 
-  /// The artist's 50 most popular songs.
-  Future<List<Song>> artistTopSongs(int id) async {
-    final body = await _call('/api/artist/top/song', {
-      'id': id,
-    }, webFallback: true);
-    return Song.listFrom(body['songs']);
+  Future<List<Song>> artistTopSongs(int id, {String? openId}) async {
+    final page = await artistSongs(id, openId: openId, limit: 50, offset: 0);
+    return page.items;
   }
 
-  /// All songs of an artist. [order] `hot` or `time`.
   Future<PagedList<Song>> artistSongs(
     int id, {
+    String? openId,
     String order = 'hot',
     int limit = 50,
     int offset = 0,
   }) async {
-    final body = await _call('/api/v1/artist/songs', {
-      'id': id,
+    final oid = _resolveOpenId(id, openId, _artistOpenIds, '歌手');
+    final body = await _call('/openapi/music/basic/artists/song/list/get', {
+      'artistId': oid,
       'order': order,
       'limit': limit,
       'offset': offset,
-      'private_cloud': 'true',
-      'work_type': 1,
     });
-    final items = Song.listFrom(body['songs']);
-    final total = jsonInt(body['total']);
+    final items = _recordSongs(Song.listFrom(body['data']));
     return PagedList(
       items: items,
-      total: total,
-      hasMore: body['more'] == true && items.isNotEmpty,
+      total: offset + items.length,
+      hasMore: items.length >= limit,
     );
   }
 
   Future<PagedList<Album>> artistAlbums(
     int id, {
+    String? openId,
     int limit = 30,
     int offset = 0,
+    int sortType = 0,
   }) async {
-    final body = await _call('/api/artist/albums/$id', {
-      'limit': limit,
-      'offset': offset,
-      'total': true,
-    }, webFallback: true);
-    return parseArtistAlbums(body);
-  }
-
-  /// Parses an `/api/artist/albums/{id}` body (exposed for tests).
-  static PagedList<Album> parseArtistAlbums(Map<String, dynamic> body) {
-    final items = Album.listFrom(body['hotAlbums']);
+    final oid = _resolveOpenId(id, openId, _artistOpenIds, '歌手');
+    final body = await _call(
+      '/openapi/music/basic/artists/album/list/bytype/get/v3',
+      {
+        'artistId': oid,
+        'limit': limit,
+        'offset': offset,
+        'sortType': sortType,
+      },
+    );
+    final data = jsonMap(body['data']) ?? const <String, dynamic>{};
+    final items = _recordAlbums(Album.listFrom(data['records']));
+    final page = jsonMap(data['page']);
+    final total = jsonIntOrNull(page?['recordCount']) ?? items.length;
     return PagedList(
       items: items,
-      total: jsonInt(jsonMap(body['artist'])?['albumSize']),
-      hasMore: body['more'] == true && items.isNotEmpty,
+      total: total,
+      hasMore: PagedList.moreByTotal(
+        offset: offset,
+        received: items.length,
+        total: total,
+      ),
     );
-  }
-
-  Future<ArtistDescription> artistDescription(int id) async {
-    final body = await _call('/api/artist/introduction', {
-      'id': id,
-    }, webFallback: true);
-    return ArtistDescription.fromJson(body);
-  }
-
-  /// Needs login; returns `[]` for guests (301) instead of throwing.
-  Future<List<Artist>> similarArtists(int id) async {
-    try {
-      final body = await _call(
-        '/api/discovery/simiArtist',
-        {'artistid': id},
-        webFallback: true,
-        notifyExpiry: false,
-      );
-      return Artist.listFrom(body['artists']);
-    } on SessionExpiredException {
-      return const [];
-    }
   }
 
   // --------------------------------------------------------------- album
 
-  Future<Album> albumDetail(int id) async {
-    final body = await _call('/api/v1/album/$id', {}, webFallback: true);
-    if (jsonMap(body['album']) == null) {
-      throw const ApiException(null, '专辑不存在');
-    }
-    return Album.detailFromJson(body);
+  Future<Album> albumDetail(int id, {String? openId}) async {
+    final oid = _resolveOpenId(id, openId, _albumOpenIds, '专辑');
+    final results = await Future.wait([
+      _call('/openapi/music/basic/album/detail/get/v2', {'albumId': oid}),
+      _call('/openapi/music/basic/album/song/list/get/v2', {
+        'albumId': oid,
+        'limit': 200,
+        'offset': 0,
+      }),
+    ]);
+    final detailData = jsonMap(results[0]['data']);
+    if (detailData == null) throw const ApiException(null, '专辑不存在');
+    final album = Album.fromJson(detailData);
+    final ref = album.ref;
+    final rawSongs = _recordSongs(Song.listFrom(results[1]['data']));
+    final tracks = [
+      for (final song in rawSongs)
+        song.album.picUrl == null || song.album.id == 0
+            ? song.copyWith(album: ref)
+            : song,
+    ];
+    final full = album.copyWith(
+      openId: oid,
+      tracks: tracks,
+      size: tracks.isNotEmpty ? tracks.length : album.size,
+    );
+    rememberAlbum(full);
+    return full;
   }
 
   // ---------------------------------------------------------- playback
 
-  /// Resolves a streaming url. Throws [SongUnavailableException] when there is
-  /// no playable source (removed / VIP only).
+  /// Resolves a playable URL via the car APK's single-step
+  /// `/openapi/music/basic/song/detail/get/v2` (`withUrl: true`), falling
+  /// back to `/openapi/music/basic/song/playurl/get/v2` if needed.
   Future<PlayUrl> songUrl(
     int id, {
+    String? openId,
     AudioLevel level = AudioLevel.exhigh,
   }) async {
-    final urls = await songUrls([id], level: level);
-    final url = urls[id];
-    if (url == null) {
+    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
+    final detailBody = await _call('/openapi/music/basic/song/detail/get/v2', {
+      'songId': oid,
+      'withUrl': true,
+      'level': level.value,
+    });
+    final data = jsonMap(detailBody['data']);
+    final fromDetail = data == null ? null : PlayUrl.fromOpenApi(data);
+    if (fromDetail != null) return fromDetail;
+
+    final urlBody = await _call('/openapi/music/basic/song/playurl/get/v2', {
+      'songId': oid,
+      'level': level.value,
+    });
+    final urlData = jsonMap(urlBody['data']);
+    final fromUrl = urlData == null ? null : PlayUrl.fromOpenApi(urlData);
+    if (fromUrl == null) {
       throw const SongUnavailableException('歌曲不可播放（版权或会员限制）');
     }
-    return url;
+    return fromUrl;
   }
 
-  /// Batch variant: one request for many ids. Songs without a url (or with
-  /// a per-item code other than 200) are absent from the map.
-  Future<Map<int, PlayUrl>> songUrls(
-    List<int> ids, {
-    AudioLevel level = AudioLevel.exhigh,
-  }) async {
-    if (ids.isEmpty) return const {};
-    final body = await _call('/api/song/enhance/player/url/v1', {
-      'ids': jsonEncode(ids),
-      'level': level.value,
-      'encodeType': 'flac',
-    });
-    return {
-      for (final item in jsonMaps(body['data']))
-        jsonInt(item['id']): ?PlayUrl.fromJson(item),
-    };
-  }
-
-  /// [songUrl] at [level], then every lower tier of
-  /// [AudioLevel.fallbackChain] until one has a url. A transport failure
-  /// ([ServerUnreachableException]) stops the chain immediately: the lower
-  /// tiers would only time out the same way.
+  /// Tries [level] then every lower tier in [AudioLevel.fallbackChain].
   Future<PlayUrl> songUrlWithFallback(
     int id, {
+    String? openId,
     AudioLevel level = AudioLevel.exhigh,
   }) async {
+    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
     AppException? lastError;
     for (final candidate in level.fallbackChain) {
       try {
-        final urls = await songUrls([id], level: candidate);
-        final url = urls[id];
-        if (url != null) return url;
+        return await songUrl(id, openId: oid, level: candidate);
+      } on SongUnavailableException {
+        continue;
       } on ServerUnreachableException {
         rethrow;
       } on SessionExpiredException {
@@ -1032,189 +804,36 @@ class NcmApi {
     throw const SongUnavailableException('歌曲不可播放（版权或会员限制）');
   }
 
-  Future<Lyric> lyric(int id) async {
-    final body = await _call('/api/song/lyric', {
-      'id': id,
-      'tv': -1,
-      'lv': -1,
-      'rv': -1,
-      'kv': -1,
-      '_nmclfl': 1,
+  Future<Lyric> lyric(int id, {String? openId}) async =>
+      Lyric.fromPayload(await lyricPayload(id, openId: openId));
+
+  Future<LyricPayload> lyricPayload(int id, {String? openId}) async {
+    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
+    final body = await _call('/openapi/music/basic/song/lyric/get/v2', {
+      'songId': oid,
     });
-    return Lyric.parse(
-      lrc: (body['lrc'] as Map?)?['lyric'] as String?,
-      tlyric: (body['tlyric'] as Map?)?['lyric'] as String?,
-      romalrc: (body['romalrc'] as Map?)?['lyric'] as String?,
-    );
-  }
-
-  /// Every raw lyric document (line, word-by-word, translations, romaji).
-  /// `/api/song/lyric/v1` first, the legacy endpoint as fallback.
-  Future<LyricPayload> lyricPayload(int id) async {
-    try {
-      final body = await _call('/api/song/lyric/v1', {
-        'id': id,
-        'cp': false,
-        'tv': -1,
-        'lv': -1,
-        'rv': -1,
-        'kv': -1,
-        'yv': -1,
-        'ytv': -1,
-        'yrv': -1,
-      });
-      return LyricPayload.fromJson(body);
-    } on ApiException catch (error) {
-      if (error is RiskControlException || error is RateLimitedException) {
-        rethrow;
-      }
-    }
-    final body = await _call('/api/song/lyric', {
-      'id': id,
-      'tv': -1,
-      'lv': -1,
-      'rv': -1,
-      'kv': -1,
-      '_nmclfl': 1,
-    });
-    return LyricPayload.fromJson(body);
-  }
-
-  // ------------------------------------------------------------ comments
-
-  /// A page of [target]'s comments. [pageNo] starts at 1; for
-  /// [CommentSort.latest] pass the previous page's [CommentPage.cursor].
-  /// The first page also carries up to 15 hot comments.
-  Future<CommentPage> comments(
-    CommentTarget target, {
-    CommentSort sort = CommentSort.recommend,
-    int pageSize = 20,
-    int pageNo = 1,
-    int? cursor,
-  }) async {
-    final hotFuture = pageNo == 1 && sort != CommentSort.hot
-        ? _hotComments(target)
-        : Future.value(const <Comment>[]);
-    try {
-      final body = await _call('/api/v2/resource/comments', {
-        'threadId': target.threadId,
-        'pageNo': pageNo,
-        'pageSize': pageSize,
-        'showInner': true,
-        'sortType': sort.sortType,
-        // Latest pages continue from the last timestamp; the other sorts are
-        // offset based.
-        'cursor': sort == CommentSort.latest
-            ? (pageNo > 1 && cursor != null ? cursor : 0)
-            : (pageNo - 1) * pageSize,
-      }, notifyExpiry: false);
-      final data = jsonMap(body['data']) ?? const <String, dynamic>{};
-      return CommentPage.fromV2(data, hotComments: await hotFuture);
-    } on ApiException catch (error) {
-      if (error is RiskControlException || error is RateLimitedException) {
-        rethrow;
-      }
-    }
-    // v1: offset paging, newest first.
-    final body = await _call(
-      '/api/v1/resource/comments/${target.threadId}',
-      {
-        'rid': target.id,
-        'limit': pageSize,
-        'offset': (pageNo - 1) * pageSize,
-        'beforeTime': sort == CommentSort.latest ? (cursor ?? 0) : 0,
-      },
-      webFallback: true,
-      notifyExpiry: false,
-    );
-    final page = CommentPage.fromV1(body);
-    if (pageNo > 1) {
-      return CommentPage(
-        total: page.total,
-        hasMore: page.hasMore,
-        cursor: page.cursor,
-        comments: page.comments,
-      );
-    }
-    return page;
-  }
-
-  Future<List<Comment>> _hotComments(CommentTarget target) async {
-    try {
-      final body = await _call(
-        '/api/v1/resource/hotcomments/${target.threadId}',
-        {'rid': target.id, 'limit': 15, 'offset': 0, 'beforeTime': 0},
-        webFallback: true,
-        notifyExpiry: false,
-      );
-      return Comment.listFrom(body['hotComments']);
-    } on AppException {
-      return const [];
-    }
-  }
-
-  /// Likes / unlikes a comment. Needs login.
-  Future<void> likeComment(
-    CommentTarget target,
-    int commentId, {
-    required bool like,
-  }) async {
-    await _call(like ? '/api/v1/comment/like' : '/api/v1/comment/unlike', {
-      'threadId': target.threadId,
-      'commentId': commentId,
-    }, webFallback: true);
-  }
-
-  /// Posts a comment (or a reply to [replyToCommentId]). [content] is trimmed
-  /// and cut to [commentMaxLength] characters without splitting emoji.
-  /// Returns the created comment when the server echoes it.
-  Future<Comment?> postComment(
-    CommentTarget target,
-    String content, {
-    int? replyToCommentId,
-  }) async {
-    final text = normalizeCommentContent(content);
-    if (text.isEmpty) throw const ApiException(null, '评论内容不能为空');
-    final body = await _call(
-      replyToCommentId == null
-          ? '/api/resource/comments/add'
-          : '/api/resource/comments/reply',
-      {
-        'threadId': target.threadId,
-        'content': text,
-        'commentId': ?replyToCommentId,
-      },
-      webFallback: true,
-    );
-    final raw = jsonMap(body['comment']);
-    return raw == null ? null : Comment.fromJson(raw);
-  }
-
-  /// Deletes one of the account's own comments.
-  Future<void> deleteComment(CommentTarget target, int commentId) async {
-    await _call('/api/resource/comments/delete', {
-      'threadId': target.threadId,
-      'commentId': commentId,
-    }, webFallback: true);
+    final data = jsonMap(body['data']) ?? const <String, dynamic>{};
+    return LyricPayload.fromOpenApi(data);
   }
 
   // -------------------------------------------------------------- like
 
-  /// eapi: the weapi variant is answered with -462 (risk control).
-  Future<void> like(int id, {required bool like, int? uid}) async {
-    await _call('/api/radio/like', {
-      'alg': 'itembased',
-      'trackId': id,
-      'like': like,
-      'time': '3',
-      'userid': ?uid,
+  Future<void> like(int id, {String? openId, required bool like}) async {
+    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
+    await _call('/openapi/music/basic/playlist/song/like/v2', {
+      'songId': oid,
+      'isLike': like,
     });
   }
 
-  Future<List<int>> likedList(int uid) async {
-    final body = await _call('/api/song/like/get', {'uid': uid});
-    final ids = body['ids'];
-    if (ids is! List) return const [];
-    return ids.whereType<num>().map((e) => e.toInt()).toList(growable: false);
+  Future<List<int>> likedList() async {
+    final star = await _call('/openapi/music/basic/playlist/star/get/v2', {});
+    final data = jsonMap(star['data']);
+    final oid = data == null ? null : openApiIdOf(data);
+    if (oid == null || oid.isEmpty) return const [];
+    final pl = Playlist.fromJson(data!);
+    rememberPlaylist(pl);
+    final songs = await _fetchAllPlaylistSongs(oid, pl.trackCount);
+    return [for (final s in songs) if (s.id > 0) s.id];
   }
 }

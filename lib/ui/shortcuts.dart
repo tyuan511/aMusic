@@ -102,7 +102,6 @@ bool handleAppShortcut(KeyEvent event) {
 final Map<LogicalKeyboardKey, PlayerPanel> _panelKeys = {
   LogicalKeyboardKey.keyL: PlayerPanel.lyrics,
   LogicalKeyboardKey.keyQ: PlayerPanel.queue,
-  LogicalKeyboardKey.keyC: PlayerPanel.comments,
 };
 
 Future<void> _toggleFullScreen() async {

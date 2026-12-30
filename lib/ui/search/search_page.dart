@@ -40,7 +40,6 @@ class _SearchPageState extends State<SearchPage> {
   SearchTab _tab = SearchTab.songs;
   List<String> _history = const [];
   List<String>? _hotWords;
-  String? _defaultKeyword;
   String? _defaultHint;
 
   @override
@@ -82,17 +81,6 @@ class _SearchPageState extends State<SearchPage> {
     } on Object {
       if (mounted) setState(() => _hotWords = const []);
     }
-    try {
-      final keyword = await app.library.defaultKeyword();
-      if (mounted && keyword.keyword.isNotEmpty) {
-        setState(() {
-          _defaultKeyword = keyword.keyword;
-          _defaultHint = keyword.display;
-        });
-      }
-    } on Object {
-      // The placeholder keyword is decorative.
-    }
   }
 
   void _onFocus() => setState(() {});
@@ -107,8 +95,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _submit(String raw) {
-    var keyword = raw.trim();
-    if (keyword.isEmpty) keyword = _defaultKeyword ?? '';
+    final keyword = raw.trim();
     if (keyword.isEmpty) return;
     if (_controller.text != keyword) {
       _controller.value = TextEditingValue(

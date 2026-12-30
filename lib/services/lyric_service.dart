@@ -51,12 +51,14 @@ class LyricService {
     return File('${directory.path}${Platform.pathSeparator}$songId.lrc');
   }
 
-  Future<Lyric> load(int songId) => _cache.get(songId, () async {
+  Future<Lyric> load(int songId, {String? openId}) => _cache.get(songId, () async {
     final imported = await _readImported(songId);
     if (imported != null) return imported;
     if (LocalLibraryService.isLocalId(songId)) return _readSidecar(songId);
     try {
-      return Lyric.fromPayload(await _host.api.lyricPayload(songId));
+      return Lyric.fromPayload(
+        await _host.api.lyricPayload(songId, openId: openId),
+      );
     } on AppException {
       return Lyric.empty;
     }
@@ -65,9 +67,11 @@ class LyricService {
   Lyric? peek(int songId) => _cache.peek(songId);
 
   /// Fire and forget, used to warm the cache for the upcoming track.
-  void preload(int? songId) {
+  void preload(int? songId, {String? openId}) {
     if (songId == null) return;
-    unawaited(load(songId).then((_) {}, onError: (Object _) {}));
+    unawaited(
+      load(songId, openId: openId).then((_) {}, onError: (Object _) {}),
+    );
   }
 
   void clear() => _cache.clear();

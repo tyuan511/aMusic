@@ -18,7 +18,6 @@ import '../core/prefs.dart';
 import '../data/ncm_api.dart';
 import '../models/loop_mode.dart';
 import '../models/song.dart';
-import '../models/user.dart';
 import 'accent_service.dart';
 import 'api_host.dart';
 import 'local_library_service.dart';
@@ -193,7 +192,7 @@ class PlaybackClock {
 }
 
 /// Which endless stream feeds the queue.
-enum RadioKind { fm, heart }
+enum RadioKind { fm }
 
 /// The audio engine: queue, transport controls and the streams the UI binds to.
 class PlayerService {
@@ -290,7 +289,6 @@ class PlayerService {
   /// Which stream is active, `null` for a normal queue.
   final ValueNotifier<RadioKind?> radioKind = ValueNotifier(null);
 
-  int? _heartPlaylistId;
   bool _refilling = false;
 
   /// Starts personal FM ("私人漫游"): an endless queue refilled from the FM
@@ -310,71 +308,6 @@ class PlayerService {
     await _playSongs(songs, sourceTitle: '私人漫游', radio: RadioKind.fm);
   }
 
-  /// Starts heart mode ("心动模式") seeded by the current / given song inside
-  /// [playlistId] (defaults to the account's liked songs playlist).
-  Future<void> startHeartMode({int? seedSongId, int? playlistId}) async {
-    if (!_host.isLoggedIn) {
-      _reportError('心动模式需要先登录');
-      return;
-    }
-    try {
-      final pid = playlistId ?? await _likedPlaylistId();
-      if (pid == null) {
-        _reportError('没有找到“我喜欢的音乐”歌单');
-        return;
-      }
-      var seed = seedSongId ?? currentSong?.id;
-      if (seed == null) {
-        // Nothing playing: seed from a random liked song.
-        final liked = (await _host.api.playlistDetail(pid)).tracks;
-        if (liked.isEmpty) {
-          _reportError('“我喜欢的音乐”还没有歌曲，先收藏几首吧');
-          return;
-        }
-        seed = liked[DateTime.now().millisecond % liked.length].id;
-      }
-      _heartPlaylistId = pid;
-      final more = await _host.api.heartModeList(seed, pid);
-      final current = currentSong;
-      if (current != null && current.id == seed) {
-        // Keep the song that is playing; replace everything after it.
-        await _replaceUpcoming(more.where((song) => song.id != seed).toList());
-        queue.value = queue.value.copyWith(sourceTitle: '心动模式');
-        _setRadio(RadioKind.heart);
-        return;
-      }
-      final seedSong = (await _host.api.songDetails([seed])).firstOrNull;
-      await _playSongs(
-        [?seedSong, ...more.where((song) => song.id != seed)],
-        sourceTitle: '心动模式',
-        sourceId: pid,
-        radio: RadioKind.heart,
-      );
-    } on Object catch (error) {
-      _reportError('心动模式加载失败：${describeError(error)}');
-    }
-  }
-
-  Future<int?> _likedPlaylistId() async {
-    final profile = await _host.api.loginStatus();
-    if (profile == null) return null;
-    final playlists = await _host.api.userPlaylists(profile.id);
-    return UserCollections.split(playlists, profile.id).liked?.id;
-  }
-
-  /// FM "不喜欢": reports the track and skips it.
-  Future<void> fmTrash() async {
-    final song = currentSong;
-    if (song == null) return;
-    final seconds = _player.position.inSeconds;
-    unawaited(
-      _host.api
-          .fmTrash(song.id, seconds: seconds)
-          .catchError((Object error) => debugPrint('fm trash failed: $error')),
-    );
-    await next();
-  }
-
   void _setRadio(RadioKind? kind) {
     radioKind.value = kind;
     radioMode.value = kind != null;
@@ -387,13 +320,7 @@ class PlayerService {
     if (left > 2) return;
     _refilling = true;
     try {
-      final more = switch (kind) {
-        RadioKind.fm => await _host.api.personalFm(),
-        RadioKind.heart => await _host.api.heartModeList(
-          currentSong?.id ?? 0,
-          _heartPlaylistId ?? 0,
-        ),
-      };
+      final more = await _host.api.personalFm();
       if (radioKind.value != kind) return;
       final known = {for (final song in queue.value.songs) song.id};
       final fresh = more.where((song) => known.add(song.id)).toList();
@@ -429,24 +356,6 @@ class PlayerService {
     } on Object catch (error) {
       debugPrint('trim radio queue failed: $error');
     }
-  }
-
-  Future<void> _replaceUpcoming(List<Song> songs) async {
-    final index = queue.value.index;
-    final length = queue.value.length;
-    if (index + 1 < length) {
-      await _player.removeAudioSourceRange(index + 1, length);
-    }
-    final known = <int>{?currentSong?.id};
-    final fresh = songs.where((song) => known.add(song.id)).toList();
-    if (fresh.isNotEmpty) await _player.addAudioSources(_buildSources(fresh));
-    queue.value = queue.value.copyWith(
-      songs: List.unmodifiable([
-        ...queue.value.songs.take(index + 1),
-        ...fresh,
-      ]),
-    );
-    _persistNow();
   }
 
   // ----------------------------------------------------------------- engine
@@ -651,7 +560,11 @@ class PlayerService {
     if (LocalLibraryService.isLocalId(song.id)) {
       throw const SongUnavailableException('本地文件不存在或已被移动');
     }
-    return _host.api.songUrlWithFallback(song.id, level: level);
+    return _host.api.songUrlWithFallback(
+      song.id,
+      openId: song.openId,
+      level: level,
+    );
   }
 
   /// Quality granted per song id.

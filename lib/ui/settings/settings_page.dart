@@ -174,7 +174,7 @@ class _ProfileCard extends StatefulWidget {
 
 class _ProfileCardState extends State<_ProfileCard> {
   late final Future<UserDetail?> _detail = app.library
-      .userDetail(widget.profile.id)
+      .userDetail()
       .then<UserDetail?>((detail) => detail)
       .catchError((Object _) => null);
   bool _signingOut = false;

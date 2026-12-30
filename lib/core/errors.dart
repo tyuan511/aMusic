@@ -28,7 +28,7 @@ class ApiException extends AppException {
   factory ApiException.fromCode(int? code, [String? message]) {
     final text = message?.trim();
     switch (code) {
-      case 301 || -301:
+      case 301 || -301 || 1406 || 1408:
         return SessionExpiredException(code: code);
       case 8821 || -462 || -460:
         return RiskControlException(code);
@@ -43,7 +43,7 @@ class ApiException extends AppException {
 
   final int? code;
 
-  bool get needLogin => code == 301 || code == -301;
+  bool get needLogin => code == 301 || code == -301 || code == 1406 || code == 1408;
 
   bool get isRiskControl => code == 8821 || code == -462 || code == -460;
 

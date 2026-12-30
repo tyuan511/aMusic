@@ -91,13 +91,11 @@ class LibraryOverview extends StatelessWidget {
     required this.collections,
     required this.onRefresh,
     required this.onManage,
-    required this.onCreate,
   });
 
   final UserCollections collections;
   final Future<void> Function() onRefresh;
   final void Function(Playlist playlist) onManage;
-  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -115,8 +113,6 @@ class LibraryOverview extends StatelessWidget {
       SectionTitle(
         title: '创建的歌单',
         subtitle: '${collections.created.length} 个',
-        actionLabel: '新建',
-        onAction: onCreate,
         padding: const EdgeInsets.fromLTRB(10, 28, 10, 8),
       ),
       for (final playlist in collections.created)

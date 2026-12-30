@@ -33,7 +33,7 @@ class PrefsKeys {
   static const checkUpdates = 'settings.check_updates';
   static const eq = 'settings.eq';
   static const eqPresets = 'settings.eq_presets';
-  static const cookie = 'auth.cookie';
+  static const openApiToken = 'auth.openapi_token';
   static const deviceProfile = 'auth.device';
   static const playback = 'playback.snapshot';
   static const searchHistory = 'search.history';

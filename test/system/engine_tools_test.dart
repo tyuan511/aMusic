@@ -2,23 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:amusic/data/netease_crypto.dart';
 import 'package:amusic_engine/amusic_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('eapi is upper case hex in whole AES blocks', () {
-    final out = NeteaseCrypto.eapi('/api/song/lyric', {'id': 1, 'name': '晴天'});
-    expect(out.length % 32, 0);
-    expect(RegExp(r'^[0-9A-F]+$').hasMatch(out), isTrue);
-  });
-
-  test('weapi gives params and a modulus wide encSecKey', () {
-    final payload = NeteaseCrypto.weapi({'csrf_token': ''});
-    expect(payload.params, isNotEmpty);
-    expect(payload.encSecKey, hasLength(256));
-  });
-
   test('weapi is deterministic for a given secret', () {
     final secret = Uint8List.fromList(utf8.encode('aB3dE5gH7jK9mN1p'));
     final a = AmusicTools.instance.weapi('{}', secret);

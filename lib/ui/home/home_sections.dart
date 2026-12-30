@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../models/album.dart';
 import '../../models/discovery.dart';
 import '../../models/playlist.dart';
 import '../../models/song.dart';
@@ -14,7 +13,6 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/cards.dart';
 import '../browse_widgets/future_section.dart';
 import '../browse_widgets/layout.dart';
-import '../browse_widgets/media_cards.dart';
 import '../browse_widgets/paged.dart';
 import '../browse_widgets/playback.dart';
 import '../browse_widgets/playlist_row.dart';
@@ -22,12 +20,11 @@ import '../charts/charts_page.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import '../widgets/playlist_card.dart';
-import '../widgets/song_tile.dart';
 import 'home_feed.dart';
 import 'home_hero.dart';
 
-/// 全部: hero carousel, recent plays, daily playlists, new songs, new
-/// albums, charts preview and the account's playlists.
+/// 全部: hero carousel, recent plays, recommended playlists, charts preview
+/// and the account's playlists.
 class HomeAllSections extends StatelessWidget {
   const HomeAllSections({
     super.key,
@@ -82,42 +79,6 @@ class HomeAllSections extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        ),
-        SectionTitle(title: '新歌速递', onAction: () => onChip(HomeChip.newSongs)),
-        FutureSection<List<Song>>(
-          future: feed.newSongs(),
-          onRetry: onRetry,
-          hideWhen: (list) => list.isEmpty,
-          builder: (context, songs) => Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppMetrics.gutter - 10,
-            ),
-            child: ResponsiveColumns(
-              minColumnWidth: 420,
-              maxColumns: 2,
-              children: [
-                for (var i = 0; i < songs.length && i < (compact ? 5 : 8); i++)
-                  SongTile(
-                    song: songs[i],
-                    onTap: () =>
-                        playCollection(context, songs, index: i, title: '新歌速递'),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SectionTitle(title: '新碟上架'),
-        FutureSection<List<Album>>(
-          future: feed.newAlbums,
-          onRetry: onRetry,
-          skeleton: const CardShelfSkeleton(),
-          hideWhen: (list) => list.isEmpty,
-          builder: (context, albums) => HorizontalShelf(
-            height: 160 + CoverCard.textAreaHeight,
-            itemWidth: 160,
-            itemCount: albums.length,
-            itemBuilder: (context, index) => AlbumCard(album: albums[index]),
           ),
         ),
         SectionTitle(title: '排行榜', onAction: () => context.go('/charts')),
@@ -207,106 +168,6 @@ class _RecentShelf extends StatelessWidget {
   }
 }
 
-/// 新歌: region chips and the latest songs of that region.
-class HomeNewSongs extends StatefulWidget {
-  const HomeNewSongs({super.key, required this.feed, required this.onRetry});
-
-  final HomeFeed feed;
-  final VoidCallback onRetry;
-
-  @override
-  State<HomeNewSongs> createState() => _HomeNewSongsState();
-}
-
-class _HomeNewSongsState extends State<HomeNewSongs> {
-  NewSongArea _area = NewSongArea.all;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 18),
-        ChipBar<NewSongArea>(
-          values: NewSongArea.values,
-          selected: _area,
-          labelOf: (area) => area.label,
-          dense: true,
-          onSelected: (area) => setState(() => _area = area),
-        ),
-        const SizedBox(height: 10),
-        AnimatedSwitcher(
-          duration: AppMotion.standard,
-          transitionBuilder: fadeThroughTransition,
-          layoutBuilder: topStackLayout,
-          child: FutureSection<List<Song>>(
-            key: ValueKey(_area),
-            future: widget.feed.newSongs(_area),
-            onRetry: widget.onRetry,
-            skeleton: const MediaRowSkeletonList(
-              count: 8,
-              padding: EdgeInsets.symmetric(horizontal: AppMetrics.gutter - 10),
-            ),
-            hideWhen: (songs) => songs.isEmpty,
-            builder: (context, songs) {
-              final shown = songs.take(50).toList();
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppMetrics.gutter - 10,
-                ),
-                child: Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-                        child: LimePillButton(
-                          label: '播放全部',
-                          icon: AppIcons.play,
-                          onPressed: () => playCollection(
-                            context,
-                            shown,
-                            title: '新歌速递 · ${_area.label}',
-                          ),
-                        ),
-                      ),
-                    ),
-                    ResponsiveColumns(
-                      minColumnWidth: 460,
-                      maxColumns: 2,
-                      children: [
-                        for (var i = 0; i < shown.length; i++)
-                          i < 12
-                              ? EntranceItem(
-                                  index: i,
-                                  child: _tile(context, shown, i),
-                                )
-                              : _tile(context, shown, i),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _tile(BuildContext context, List<Song> songs, int index) => SongTile(
-    song: songs[index],
-    index: index,
-    showAlbum: true,
-    onTap: () => playCollection(
-      context,
-      songs,
-      index: index,
-      title: '新歌速递 · ${_area.label}',
-    ),
-  );
-}
-
 /// 排行: official chart cards (top 3 preview) + link to the full charts.
 class HomeCharts extends StatelessWidget {
   const HomeCharts({super.key, required this.feed, required this.onRetry});
@@ -361,7 +222,7 @@ class HomeCharts extends StatelessWidget {
   }
 }
 
-/// 歌单: hot categories and a paged playlist grid of the selected one.
+/// 歌单: tags from OpenAPI `playlist/square/tag/get` + paged playlist grid.
 class HomePlaylists extends StatefulWidget {
   const HomePlaylists({super.key});
 
@@ -370,9 +231,9 @@ class HomePlaylists extends StatefulWidget {
 }
 
 class _HomePlaylistsState extends State<HomePlaylists> {
-  static const String _all = '全部';
-  String _category = _all;
-  List<String> _categories = const [_all];
+  static const String _defaultTag = '推荐';
+  String _category = _defaultTag;
+  List<String> _categories = const [_defaultTag];
   final Map<String, PagedController<Playlist>> _pages = {};
 
   @override
@@ -380,8 +241,11 @@ class _HomePlaylistsState extends State<HomePlaylists> {
     super.initState();
     app.library.playlistCategories().then((catalogue) {
       if (!mounted) return;
+      final tags = catalogue.hot.map((c) => c.name).toList();
+      if (tags.isEmpty) return;
       setState(() {
-        _categories = [_all, ...catalogue.hot.map((c) => c.name).take(14)];
+        _categories = tags;
+        if (!_categories.contains(_category)) _category = _categories.first;
       });
     }, onError: (Object _) {});
   }

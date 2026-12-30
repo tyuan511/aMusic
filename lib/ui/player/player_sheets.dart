@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
-import '../../models/comment_target.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
-import '../shared/comments_view.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import 'queue_view.dart';
@@ -34,16 +32,6 @@ Future<void> showSpeedSheet(BuildContext context) =>
 
 Future<void> showQueueSheet(BuildContext context) =>
     _sheet<void>(context, const QueueView(), height: 0.78);
-
-/// Comments of the current song as a sheet.
-Future<void> showCurrentComments(BuildContext context) async {
-  final song = app.player.currentSong;
-  if (song == null || song.id <= 0) return;
-  await showComments(
-    context,
-    CommentTarget(CommentResource.song, song.id, title: song.name),
-  );
-}
 
 /// "23:41" style countdown, "本首结束" while waiting for the track end.
 String sleepLabel(Duration remaining) =>

@@ -2,7 +2,8 @@ import 'json_utils.dart';
 import 'playlist.dart';
 import 'song.dart';
 
-/// Public profile from `/api/v1/user/detail/{uid}`.
+/// Account profile details from OpenAPI `user/profile/get/v2` or eapi
+/// `nuser/account/get`.
 class UserDetail {
   const UserDetail({
     required this.id,
@@ -26,35 +27,29 @@ class UserDetail {
   final String? backgroundUrl;
   final String? signature;
   final int level;
-
-  /// Total number of songs listened to.
   final int listenSongs;
-
-  /// Accounts this user follows.
   final int follows;
-
-  /// Followers.
   final int followeds;
   final int vipType;
-
-  /// Days since registration, when the server reports it.
   final int? createDays;
   final int playlistCount;
-
-  /// Whether the signed in account follows this user.
   final bool followed;
 
   bool get isVip => vipType != 0;
 
   factory UserDetail.fromJson(Map<String, dynamic> body) {
-    final profile = jsonMap(body['profile']) ?? const <String, dynamic>{};
+    final profile = jsonMap(body['profile']) ?? body;
+    final origId = jsonIntOrNull(profile['originalId']);
+    final id = origId != null && origId > 0
+        ? origId
+        : jsonInt(profile['userId'] ?? profile['id']);
     return UserDetail(
-      id: jsonInt(profile['userId'] ?? profile['id']),
-      nickname: jsonString(profile['nickname']) ?? '',
+      id: id,
+      nickname: jsonString(profile['nickname'] ?? profile['nickName']) ?? '',
       avatarUrl: jsonText(profile['avatarUrl']),
       backgroundUrl: jsonText(profile['backgroundUrl']),
-      signature: jsonText(profile['signature']),
-      level: jsonInt(body['level']),
+      signature: jsonString(profile['signature']),
+      level: jsonInt(body['level'] ?? profile['level']),
       listenSongs: jsonInt(body['listenSongs']),
       follows: jsonInt(profile['follows']),
       followeds: jsonInt(profile['followeds']),
@@ -76,18 +71,12 @@ class UserCollections {
 
   static const UserCollections empty = UserCollections();
 
-  /// "我喜欢的音乐" (`specialType == 5`).
   final Playlist? liked;
-
-  /// Created by the account, excluding [liked].
   final List<Playlist> created;
-
-  /// Collected (subscribed) from other users.
   final List<Playlist> collected;
 
   bool get isEmpty => liked == null && created.isEmpty && collected.isEmpty;
 
-  /// Splits `/api/user/playlist` for the account [uid], keeping server order.
   factory UserCollections.split(List<Playlist> playlists, int uid) {
     Playlist? liked;
     final created = <Playlist>[];
@@ -112,12 +101,14 @@ class UserCollections {
   }
 }
 
-/// One row of `/api/v1/play/record`.
+/// One row of listening history.
 typedef PlayRecordEntry = ({Song song, int playCount});
 
-/// Parses `weekData` / `allData` rows.
+/// Parses OpenAPI `song/play/record/list` (`songListVo`) rows.
 List<PlayRecordEntry> parsePlayRecord(Object? rows) => [
   for (final row in jsonMaps(rows))
     if (jsonMap(row['song']) case final song?)
-      (song: Song.fromJson(song), playCount: jsonInt(row['playCount'])),
+      (song: Song.fromJson(song), playCount: jsonInt(row['playCount']))
+    else if (jsonInt(row['originalId'] ?? row['id']) > 0)
+      (song: Song.fromJson(row), playCount: jsonInt(row['playCount'])),
 ];

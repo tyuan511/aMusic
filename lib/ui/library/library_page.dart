@@ -15,7 +15,6 @@ import '../browse_widgets/sheets.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
-import 'create_playlist_dialog.dart';
 import 'library_views.dart';
 
 /// Chips of the library page.
@@ -91,28 +90,12 @@ class _LibraryPageState extends State<LibraryPage> {
     await Future.wait([_load(), app.library.refreshLikedIds()]);
   }
 
-  Future<void> _create() async {
-    if (!app.session.value.isLoggedIn) {
-      showToast(context, '登录后才能新建歌单');
-      return;
-    }
-    final playlist = await showCreatePlaylistDialog(context);
-    if (playlist == null || !mounted) return;
-    showToast(context, '已创建「${playlist.name}」');
-    await _load();
-  }
-
   void _menu() {
     unawaited(
       showActionSheet(
         context,
         title: '我的音乐',
         actions: [
-          SheetAction(
-            icon: AppIcons.add,
-            label: '新建歌单',
-            onSelected: _create,
-          ),
           SheetAction(
             icon: AppIcons.refresh,
             label: '刷新',
@@ -130,40 +113,21 @@ class _LibraryPageState extends State<LibraryPage> {
 
   void _manage(Playlist playlist) {
     final own = playlist.isMine(app.session.value.profile?.id);
+    if (own) return;
     unawaited(
       showActionSheet(
         context,
         title: playlist.name,
         actions: [
-          if (own && !playlist.isLikedSongs)
-            SheetAction(
-              icon: AppIcons.delete,
-              label: '删除歌单',
-              destructive: true,
-              onSelected: () => _delete(playlist),
-            ),
-          if (!own)
-            SheetAction(
-              icon: AppIcons.heartBroken,
-              label: '取消收藏',
-              destructive: true,
-              onSelected: () => _unsubscribe(playlist),
-            ),
+          SheetAction(
+            icon: AppIcons.heartBroken,
+            label: '取消收藏',
+            destructive: true,
+            onSelected: () => _unsubscribe(playlist),
+          ),
         ],
       ),
     );
-  }
-
-  Future<void> _delete(Playlist playlist) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: '删除歌单',
-      message: '确定删除「${playlist.name}」吗？此操作无法撤销。',
-      confirmLabel: '删除',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    await _mutate(() => app.library.deletePlaylist(playlist.id), done: '已删除歌单');
   }
 
   Future<void> _unsubscribe(Playlist playlist) => _mutate(
@@ -303,7 +267,6 @@ class _LibraryPageState extends State<LibraryPage> {
           playlists: collections.created,
           onRefresh: _refresh,
           onManage: _manage,
-          onCreate: _create,
           emptyMessage: '还没有创建歌单',
         );
       case LibraryChip.collected:
@@ -320,7 +283,6 @@ class _LibraryPageState extends State<LibraryPage> {
           collections: collections,
           onRefresh: _refresh,
           onManage: _manage,
-          onCreate: _create,
         );
     }
   }

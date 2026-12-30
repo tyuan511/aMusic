@@ -52,3 +52,4 @@ app.*.map.json
 # Local environment files
 .env
 .env.*
+!.env.openapi.example

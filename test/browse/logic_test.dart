@@ -6,7 +6,6 @@ import 'package:amusic/ui/browse_widgets/media_cards.dart';
 import 'package:amusic/ui/browse_widgets/track_entries.dart';
 import 'package:amusic/ui/charts/chart_groups.dart';
 import 'package:amusic/ui/home/home_feed.dart';
-import 'package:amusic/ui/library/create_playlist_dialog.dart';
 import 'package:amusic/ui/widgets/cover_image.dart';
 import 'package:amusic/ui/widgets/like_button.dart';
 import 'package:amusic/models/album.dart';
@@ -232,13 +231,6 @@ void main() {
       expect(songBadgeLabels(song(1, 'a', fee: SongFee.vip, playable: false)), [
         '无版权',
       ]);
-    });
-
-    test('playlist name validation', () {
-      expect(validatePlaylistName('  '), isNotNull);
-      expect(validatePlaylistName('我的歌单'), isNull);
-      expect(validatePlaylistName('a' * 40), isNull);
-      expect(validatePlaylistName('a' * 41), isNotNull);
     });
 
     test('local cover detection', () {

@@ -72,8 +72,6 @@ class _HomePageState extends State<HomePage> {
           onRetry: _reload,
           onChip: _selectChip,
         );
-      case HomeChip.newSongs:
-        return HomeNewSongs(feed: _feed, onRetry: _reload);
       case HomeChip.charts:
         return HomeCharts(feed: _feed, onRetry: _reload);
       case HomeChip.playlists:

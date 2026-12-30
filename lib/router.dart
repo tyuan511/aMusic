@@ -42,8 +42,7 @@ const List<String> shellDestinations = [
 enum PlayerPanel {
   cover,
   lyrics,
-  queue,
-  comments;
+  queue;
 
   static PlayerPanel fromName(String? name) => PlayerPanel.values.firstWhere(
     (panel) => panel.name == name,

@@ -54,6 +54,8 @@ dependencies:
   url_launcher: ^6.3.3
   open_filex: ^5.0.0
   gal: ^2.3.3
+  pointycastle: ^4.0.0
+  asn1lib: ^1.6.9
 
 dev_dependencies:
   flutter_test:

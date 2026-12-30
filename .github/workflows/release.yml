@@ -42,10 +42,16 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          OPENAPI_APP_ID: ${{ secrets.OPENAPI_APP_ID }}
+          OPENAPI_APP_SECRET: ${{ secrets.OPENAPI_APP_SECRET }}
+          OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
+            --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
+            --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
+            --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
       - uses: actions/upload-artifact@v7
         with:
           name: android
@@ -75,7 +81,16 @@ jobs:
         with:
           workspaces: ${{ env.ENGINE_CRATE }}
       - run: flutter pub get
-      - run: flutter build macos --release
+      - name: Build macOS app
+        env:
+          OPENAPI_APP_ID: ${{ secrets.OPENAPI_APP_ID }}
+          OPENAPI_APP_SECRET: ${{ secrets.OPENAPI_APP_SECRET }}
+          OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
+        run: |
+          flutter build macos --release \
+            --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
+            --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
+            --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
       - name: Zip the app
         run: |
           ditto -c -k --sequesterRsrc --keepParent \
@@ -108,7 +123,16 @@ jobs:
         with:
           workspaces: ${{ env.ENGINE_CRATE }}
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - name: Build unsigned iOS app
+        env:
+          OPENAPI_APP_ID: ${{ secrets.OPENAPI_APP_ID }}
+          OPENAPI_APP_SECRET: ${{ secrets.OPENAPI_APP_SECRET }}
+          OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
+            --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
+            --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
       - name: Make the ipa
         run: |
           mkdir Payload
@@ -142,7 +166,17 @@ jobs:
         with:
           workspaces: ${{ env.ENGINE_CRATE }}
       - run: flutter pub get
-      - run: flutter build windows --release
+      - name: Build Windows app
+        shell: pwsh
+        env:
+          OPENAPI_APP_ID: ${{ secrets.OPENAPI_APP_ID }}
+          OPENAPI_APP_SECRET: ${{ secrets.OPENAPI_APP_SECRET }}
+          OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
+        run: |
+          flutter build windows --release `
+            --dart-define=OPENAPI_APP_ID="$env:OPENAPI_APP_ID" `
+            --dart-define=OPENAPI_APP_SECRET="$env:OPENAPI_APP_SECRET" `
+            --dart-define=OPENAPI_RSA_PRI_KEY="$env:OPENAPI_RSA_PRI_KEY"
       - name: Zip the app
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath aMusic-windows-x64.zip
@@ -177,7 +211,16 @@ jobs:
         with:
           workspaces: ${{ env.ENGINE_CRATE }}
       - run: flutter pub get
-      - run: flutter build linux --release
+      - name: Build Linux app
+        env:
+          OPENAPI_APP_ID: ${{ secrets.OPENAPI_APP_ID }}
+          OPENAPI_APP_SECRET: ${{ secrets.OPENAPI_APP_SECRET }}
+          OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
+        run: |
+          flutter build linux --release \
+            --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
+            --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
+            --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
       - name: Pack the bundle
         run: tar -C build/linux/x64/release/bundle -czf aMusic-linux-x64.tar.gz .
       - uses: actions/upload-artifact@v7

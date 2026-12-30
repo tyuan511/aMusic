@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/errors.dart';
-import '../../models/comment_target.dart';
 import '../../models/playlist.dart';
 import '../../models/song.dart';
 import '../../router.dart';
@@ -13,8 +11,6 @@ import '../../services/local_library_service.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
 import '../player/player_sheets.dart';
-import '../shared/comments_view.dart';
-import '../shared/playlist_picker.dart';
 import 'app_icon.dart';
 import 'cover_image.dart';
 import 'island_toast.dart';
@@ -35,12 +31,6 @@ Future<void> showSongMenu(
   // Actions run after the sheet closed, against the page that opened it.
   final pageContext = context;
   final cloud = !LocalLibraryService.isLocalId(song.id);
-  final uid = app.session.value.profile?.id;
-  final canRemove =
-      cloud &&
-      removeFrom != null &&
-      !removeFrom.isDailyRecommend &&
-      removeFrom.isMine(uid);
 
   void toast(String message) => showIslandToast(message);
 
@@ -61,21 +51,6 @@ Future<void> showSongMenu(
         toast('已添加到播放队列');
       },
     ),
-    if (cloud) ...[
-      SheetAction(
-        icon: AppIcons.libraryAdd,
-        label: '收藏到歌单',
-        onSelected: () => showAddToPlaylist(pageContext, [song]),
-      ),
-      SheetAction(
-        icon: AppIcons.chatBubble,
-        label: '评论',
-        onSelected: () => showComments(
-          pageContext,
-          CommentTarget(CommentResource.song, song.id, title: song.name),
-        ),
-      ),
-    ],
     if (speed)
       SheetAction(
         icon: AppIcons.speed,
@@ -124,13 +99,6 @@ Future<void> showSongMenu(
           toast('已复制链接');
         },
       ),
-    if (canRemove)
-      SheetAction(
-        icon: AppIcons.delete,
-        label: '从歌单删除',
-        destructive: true,
-        onSelected: () => _remove(pageContext, song, removeFrom, onRemoved),
-      ),
   ];
 
   return showActionSheet(
@@ -162,29 +130,6 @@ Future<void> _openArtists(BuildContext context, Song song) async {
         ),
     ],
   );
-}
-
-Future<void> _remove(
-  BuildContext context,
-  Song song,
-  Playlist playlist,
-  VoidCallback? onRemoved,
-) async {
-  final confirmed = await showConfirmDialog(
-    context,
-    title: '从歌单删除',
-    message: '确定把《${song.name}》从「${playlist.name}」中删除吗？',
-    confirmLabel: '删除',
-    destructive: true,
-  );
-  if (!confirmed || !context.mounted) return;
-  try {
-    await app.library.removeFromPlaylist(playlist.id, [song.id]);
-    showIslandToast('已从歌单删除', tone: IslandToastTone.success);
-    onRemoved?.call();
-  } on Object catch (error) {
-    showIslandToast(describeError(error), tone: IslandToastTone.error);
-  }
 }
 
 class _MenuHeader extends StatelessWidget {

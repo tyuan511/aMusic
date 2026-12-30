@@ -1,4 +1,3 @@
-import 'package:amusic/models/comment_target.dart';
 import 'package:amusic/models/song.dart';
 import 'package:amusic/router.dart';
 import 'package:amusic/services/app.dart';
@@ -10,7 +9,6 @@ import 'package:amusic/ui/player/player_panel_controller.dart';
 import 'package:amusic/ui/player/player_sheets.dart';
 import 'package:amusic/ui/player/player_transition.dart';
 import 'package:amusic/ui/player/queue_view.dart';
-import 'package:amusic/ui/shared/comments_view.dart';
 import 'package:amusic/ui/widgets/mini_player.dart';
 import 'package:amusic/ui/widgets/seek_bar.dart';
 import 'package:flutter/material.dart';
@@ -62,19 +60,6 @@ void main() {
     test('sleepLabel', () {
       expect(sleepLabel(Duration.zero), '本首结束');
       expect(sleepLabel(const Duration(minutes: 23, seconds: 41)), '23:41');
-    });
-
-    test('relativeCommentTime', () {
-      final now = DateTime(2024, 6, 12, 15, 30);
-      String rel(DateTime t) => relativeCommentTime(t, now: now);
-      expect(rel(now.subtract(const Duration(seconds: 20))), '刚刚');
-      expect(rel(now.subtract(const Duration(minutes: 5))), '5分钟前');
-      expect(rel(now.subtract(const Duration(hours: 3))), '3小时前');
-      expect(rel(DateTime(2024, 6, 11, 9, 5)), '昨天 09:05');
-      expect(rel(DateTime(2024, 6, 9, 9, 5)), '3天前');
-      expect(rel(DateTime(2024, 3, 2)), '03-02');
-      expect(rel(DateTime(2021, 3, 2)), '2021-03-02');
-      expect(relativeCommentTime(null, fallback: '昨天'), '昨天');
     });
   });
 
@@ -307,27 +292,6 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('七里香'), findsWidgets);
       expect(find.textContaining('2 首'), findsOneWidget);
-      await _unmount(tester);
-    });
-
-    testWidgets('CommentsView shows an error state offline', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.build(Brightness.dark),
-          home: const Scaffold(
-            body: CommentsView(
-              target: CommentTarget(CommentResource.song, 1, title: '晴天'),
-            ),
-          ),
-        ),
-      );
-      await _settle(tester);
-      expect(tester.takeException(), isNull);
-      expect(find.text('热门'), findsOneWidget);
-      expect(find.text('最新'), findsOneWidget);
-      await tester.tap(find.text('最新'));
-      await _settle(tester);
-      expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
   });

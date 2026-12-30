@@ -5,17 +5,13 @@ import 'package:flutter/physics.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../core/config.dart';
-import '../../models/comment_target.dart';
 import '../../models/loop_mode.dart';
 import '../../models/song.dart';
 import '../../router.dart';
 import '../../services/app.dart';
 import '../../services/local_library_service.dart';
-import '../../services/player_service.dart';
 import '../../theme/app_theme.dart';
 import '../eq/equalizer_sheet.dart';
-import '../shared/comments_view.dart';
-import '../shared/playlist_picker.dart';
 import '../shortcuts.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
@@ -71,8 +67,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>
     _controller.isOpen.value = true;
     _controller.visibleResolver = () => _visiblePanel;
     _controller.request.addListener(_onRequest);
-    if (widget.panel == PlayerPanel.queue ||
-        widget.panel == PlayerPanel.comments) {
+    if (widget.panel == PlayerPanel.queue) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_wide) _openSheet(widget.panel);
       });
@@ -109,7 +104,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>
       setState(() => _panel = panel);
       return;
     }
-    if (panel == PlayerPanel.queue || panel == PlayerPanel.comments) {
+    if (panel == PlayerPanel.queue) {
       _openSheet(panel);
       return;
     }
@@ -127,8 +122,6 @@ class _NowPlayingPageState extends State<NowPlayingPage>
     _sheet = panel;
     if (panel == PlayerPanel.queue) {
       await showQueueSheet(context);
-    } else {
-      await showCurrentComments(context);
     }
     if (token == _sheetToken) _sheet = null;
   }
@@ -337,14 +330,12 @@ class _NowPlayingPageState extends State<NowPlayingPage>
                           values: const [
                             PlayerPanel.lyrics,
                             PlayerPanel.queue,
-                            PlayerPanel.comments,
                           ],
                           selected: panel,
                           dense: true,
                           padding: EdgeInsets.zero,
                           labelOf: (panel) => switch (panel) {
                             PlayerPanel.queue => '播放队列',
-                            PlayerPanel.comments => '评论',
                             _ => '歌词',
                           },
                           onSelected: _select,
@@ -388,19 +379,6 @@ class _NowPlayingPageState extends State<NowPlayingPage>
     switch (panel) {
       case PlayerPanel.queue:
         return const QueueView(embedded: true);
-      case PlayerPanel.comments:
-        if (song == null || song.id <= 0) {
-          return const Center(child: Text('本地歌曲没有评论'));
-        }
-        return CommentsView(
-          key: ValueKey(song.id),
-          target: CommentTarget(
-            CommentResource.song,
-            song.id,
-            title: song.name,
-          ),
-          embedded: true,
-        );
       case PlayerPanel.cover:
       case PlayerPanel.lyrics:
         return const LyricsPanel();
@@ -1072,27 +1050,16 @@ class _MainControls extends StatelessWidget {
         valueListenable: player.radioKind,
         builder: (context, radio, _) {
           final empty = queue.isEmpty;
-          final Widget left = radio == RadioKind.fm
-              ? RoundIconButton(
-                  icon: AppIcons.thumbDown,
-                  tooltip: '不喜欢',
-                  size: 46,
-                  color: Colors.transparent,
-                  iconColor: context.playerInk.withValues(alpha: 0.8),
-                  onPressed: player.fmTrash,
-                )
-              : RoundIconButton(
-                  icon: AppIcons.shuffle,
-                  tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
-                  size: 46,
-                  color: Colors.transparent,
-                  iconColor: queue.shuffle
-                      ? s.lime
-                      : context.playerInk.withValues(alpha: 0.7),
-                  onPressed: empty || radio != null
-                      ? null
-                      : player.toggleShuffle,
-                );
+          final Widget left = RoundIconButton(
+            icon: AppIcons.shuffle,
+            tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
+            size: 46,
+            color: Colors.transparent,
+            iconColor: queue.shuffle
+                ? s.lime
+                : context.playerInk.withValues(alpha: 0.7),
+            onPressed: empty || radio != null ? null : player.toggleShuffle,
+          );
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1152,7 +1119,6 @@ class _SecondaryActions extends StatelessWidget {
     final song = this.song;
     final player = app.player;
     final s = context.surfaces;
-    final online = song != null && song.id > 0;
     // Every slot is a fixed 40pt box and the gaps are equal, so the icons sit
     // on an even grid whatever the speed label or countdown chip shows.
     return Center(
@@ -1180,11 +1146,6 @@ class _SecondaryActions extends StatelessWidget {
                 ),
               ),
               _LikeAction(song: song),
-              _IconAction(
-                icon: AppIcons.playlistAdd,
-                tooltip: '收藏到歌单',
-                onTap: online ? () => showAddToPlaylist(context, [song]) : null,
-              ),
               if (remaining != null) const SleepCountdownChip(),
               const _VolumeAction(),
               ValueListenableBuilder(

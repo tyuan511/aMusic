@@ -1,37 +1,30 @@
-import 'dart:async';
+import 'package:amusic/data/openapi_client.dart';
 
-import 'package:amusic/data/netease_client.dart';
+typedef RecordedRequest = ({String path, Map<String, dynamic> bizParams});
 
-typedef FakeHandler = FutureOr<Map<String, dynamic>> Function(
-  String uri,
-  Map<String, dynamic> data,
-  CryptoMode crypto,
-);
+typedef FakeHandler =
+    Future<Map<String, dynamic>> Function(
+      String path,
+      Map<String, dynamic> bizParams,
+    );
 
-/// In-memory stand-in for the encrypted HTTP client.
-class FakeNeteaseClient implements NeteaseClient {
-  FakeNeteaseClient(this.handler, {NeteaseCookies? cookies})
-    : cookies = cookies ?? NeteaseCookies();
+/// In-memory [OpenApiClient] that records calls and answers via [handler].
+class FakeOpenApiClient extends OpenApiClient {
+  FakeOpenApiClient({required this.handler, super.initialTokens})
+    : super(
+        device: DeviceProfile(deviceId: 'TESTDEVICEID0123456789ABCDEF0123'),
+      );
 
-  final FakeHandler handler;
-  final List<({String uri, Map<String, dynamic> data, CryptoMode crypto})>
-  calls = [];
-
-  @override
-  final DeviceProfile device = DeviceProfile.generate();
+  FakeHandler handler;
+  final List<RecordedRequest> calls = [];
 
   @override
-  final NeteaseCookies cookies;
-
-  @override
-  Future<Map<String, dynamic>> request(
-    String uri,
-    Map<String, dynamic> data, {
-    CryptoMode crypto = CryptoMode.eapi,
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> bizParams, {
+    bool requireToken = true,
   }) async {
-    calls.add((uri: uri, data: data, crypto: crypto));
-    return handler(uri, data, crypto);
+    calls.add((path: path, bizParams: Map<String, dynamic>.from(bizParams)));
+    return handler(path, bizParams);
   }
-
-  Iterable<String> get uris => calls.map((call) => call.uri);
 }

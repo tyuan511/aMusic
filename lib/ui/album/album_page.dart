@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../../core/errors.dart';
 import '../../core/format.dart';
 import '../../models/album.dart';
-import '../../models/comment_target.dart';
 import '../../models/song.dart';
 import '../../router.dart';
 import '../../services/app.dart';
@@ -16,8 +15,6 @@ import '../browse_widgets/detail_header.dart';
 import '../browse_widgets/playback.dart';
 import '../browse_widgets/sheets.dart';
 import '../browse_widgets/track_collection_view.dart';
-import '../shared/comments_view.dart';
-import '../shared/playlist_picker.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 
@@ -88,18 +85,11 @@ class _AlbumPageState extends State<AlbumPage> {
   }
 
   void _more() {
-    final tracks = _detail?.tracks ?? const <Song>[];
     unawaited(
       showActionSheet(
         context,
         title: _album.name,
         actions: [
-          if (tracks.isNotEmpty)
-            SheetAction(
-              icon: AppIcons.libraryAdd,
-              label: '全部收藏到歌单',
-              onSelected: () => showAddToPlaylist(context, tracks),
-            ),
           SheetAction(
             icon: AppIcons.link,
             label: '复制专辑链接',
@@ -173,18 +163,6 @@ class _AlbumPageState extends State<AlbumPage> {
               icon: AppIcons.shuffle,
               tooltip: '随机播放',
               onPressed: hasTracks ? () => _play(shuffle: true) : null,
-            ),
-            RoundIconButton(
-              icon: AppIcons.chatBubble,
-              tooltip: '评论',
-              onPressed: () => showComments(
-                context,
-                CommentTarget(
-                  CommentResource.album,
-                  widget.albumId,
-                  title: album.name,
-                ),
-              ),
             ),
           ],
         ),

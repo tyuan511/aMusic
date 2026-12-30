@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../core/errors.dart';
 import '../../models/playlist.dart' show UserProfile;
 import '../../services/app.dart';
 import '../../services/session_service.dart';
@@ -13,9 +11,8 @@ import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
-/// Opens the login dialog (QR / SMS / password / cookie). The app is
-/// browsable while signed out, so login is an action instead of a gate.
-/// Completes with `true` after a successful sign in.
+/// Opens the car-edition QR login dialog. Completes with `true` after a
+/// successful sign in.
 Future<bool> showLoginDialog(BuildContext context) async {
   final profile = await showGeneralDialog<UserProfile>(
     context: context,
@@ -43,30 +40,8 @@ Future<bool> showLoginDialog(BuildContext context) async {
   return true;
 }
 
-enum LoginMode {
-  qr('扫码'),
-  sms('验证码'),
-  password('密码'),
-  cookie('Cookie');
-
-  const LoginMode(this.label);
-
-  final String label;
-}
-
-class LoginDialog extends StatefulWidget {
+class LoginDialog extends StatelessWidget {
   const LoginDialog({super.key});
-
-  @override
-  State<LoginDialog> createState() => _LoginDialogState();
-}
-
-class _LoginDialogState extends State<LoginDialog> {
-  LoginMode _mode = LoginMode.qr;
-
-  void _done(UserProfile profile) {
-    if (mounted) Navigator.of(context).pop(profile);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +50,7 @@ class _LoginDialogState extends State<LoginDialog> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: Material(
             type: MaterialType.transparency,
             child: GlassPanel(
@@ -90,7 +65,7 @@ class _LoginDialogState extends State<LoginDialog> {
                     children: [
                       Expanded(
                         child: Text(
-                          '登录网易云音乐',
+                          '扫码登录网易云音乐',
                           style: context.text.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -106,49 +81,16 @@ class _LoginDialogState extends State<LoginDialog> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '同步歌单、每日推荐与红心',
+                    '同步歌单、每日推荐与红心（仅支持车机扫码登录）',
                     style: context.text.bodySmall?.copyWith(
                       color: s.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  ChipBar<LoginMode>(
-                    values: LoginMode.values,
-                    selected: _mode,
-                    labelOf: (mode) => mode.label,
-                    dense: true,
-                    padding: EdgeInsets.zero,
-                    onSelected: (mode) => setState(() => _mode = mode),
-                  ),
-                  const SizedBox(height: 18),
-                  AnimatedSize(
-                    duration: AppMotion.standard,
-                    curve: AppMotion.enter,
-                    alignment: Alignment.topCenter,
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.standard,
-                      switchInCurve: AppMotion.enter,
-                      switchOutCurve: AppMotion.exit,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween(
-                            begin: const Offset(0, 0.04),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      ),
-                      child: KeyedSubtree(
-                        key: ValueKey(_mode),
-                        child: switch (_mode) {
-                          LoginMode.qr => _QrPanel(onDone: _done),
-                          LoginMode.sms => _SmsPanel(onDone: _done),
-                          LoginMode.password => _PasswordPanel(onDone: _done),
-                          LoginMode.cookie => _CookiePanel(onDone: _done),
-                        },
-                      ),
-                    ),
+                  const SizedBox(height: 20),
+                  _QrPanel(
+                    onDone: (profile) {
+                      if (context.mounted) Navigator.of(context).pop(profile);
+                    },
                   ),
                 ],
               ),
@@ -160,11 +102,6 @@ class _LoginDialogState extends State<LoginDialog> {
   }
 }
 
-String _message(Object error) =>
-    error is AppException ? error.message : describeError(error);
-
-// ----------------------------------------------------------------------- QR
-
 class _QrPanel extends StatefulWidget {
   const _QrPanel({required this.onDone});
 
@@ -175,9 +112,6 @@ class _QrPanel extends StatefulWidget {
 }
 
 class _QrPanelState extends State<_QrPanel> {
-  /// Panel that started the running QR login. During a quick tab switch an
-  /// outgoing panel (still animating out) must not cancel the login a newer
-  /// panel just started.
   static _QrPanelState? _owner;
 
   int _generation = 0;
@@ -186,7 +120,7 @@ class _QrPanelState extends State<_QrPanel> {
   @override
   void initState() {
     super.initState();
-    _start();
+    unawaited(_start());
   }
 
   Future<void> _start() async {
@@ -203,12 +137,11 @@ class _QrPanelState extends State<_QrPanel> {
 
   void _refresh() {
     app.session.cancelQrLogin();
-    _start();
+    unawaited(_start());
   }
 
   @override
   void dispose() {
-    // Stop polling when the panel goes away without a login.
     if (_owner == this) {
       _owner = null;
       if (!_finished) app.session.cancelQrLogin();
@@ -391,530 +324,6 @@ class _QrOverlay extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-// --------------------------------------------------------------- shared bits
-
-/// Inline error line that slides in / out.
-class _ErrorText extends StatelessWidget {
-  const _ErrorText(this.error);
-
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedSize(
-      duration: AppMotion.standard,
-      curve: AppMotion.enter,
-      alignment: Alignment.topLeft,
-      child: AnimatedSwitcher(
-        duration: AppMotion.quick,
-        child: error == null
-            ? const SizedBox(width: double.infinity, key: ValueKey('none'))
-            : Padding(
-                key: ValueKey(error),
-                padding: const EdgeInsets.only(top: 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppIcon(
-                      AppIcons.errorOutline,
-                      size: 16,
-                      color: context.colors.error,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        error!,
-                        style: context.text.bodySmall?.copyWith(
-                          color: context.colors.error,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-/// Full width lime submit button with a spinner while [busy].
-class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({
-    required this.label,
-    required this.busy,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.surfaces;
-    return SizedBox(
-      height: 48,
-      child: FilledButton(
-        onPressed: busy ? null : onPressed,
-        child: AnimatedSwitcher(
-          duration: AppMotion.quick,
-          child: busy
-              ? SizedBox(
-                  key: const ValueKey('busy'),
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: s.onLime,
-                  ),
-                )
-              : Text(label, key: const ValueKey('label')),
-        ),
-      ),
-    );
-  }
-}
-
-final RegExp _phonePattern = RegExp(r'^1\d{10}$');
-
-String? _phoneError(String phone) {
-  if (phone.isEmpty) return '请输入手机号';
-  if (!_phonePattern.hasMatch(phone)) return '请输入 11 位中国大陆手机号';
-  return null;
-}
-
-InputDecoration _input(
-  BuildContext context,
-  String hint,
-  AppIconData icon, {
-  Widget? suffix,
-}) => InputDecoration(
-  hintText: hint,
-  prefixIcon: AppIcon(icon, size: 20, color: context.surfaces.textSecondary),
-  suffixIcon: suffix,
-  border: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
-    borderSide: BorderSide.none,
-  ),
-);
-
-// ---------------------------------------------------------------------- SMS
-
-class _SmsPanel extends StatefulWidget {
-  const _SmsPanel({required this.onDone});
-
-  final ValueChanged<UserProfile> onDone;
-
-  @override
-  State<_SmsPanel> createState() => _SmsPanelState();
-}
-
-class _SmsPanelState extends State<_SmsPanel> {
-  final _phone = TextEditingController();
-  final _code = TextEditingController();
-  final _codeFocus = FocusNode();
-  Timer? _timer;
-  int _countdown = 0;
-  bool _sending = false;
-  bool _busy = false;
-  String? _error;
-
-  static const int _cooldown = 60;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _phone.dispose();
-    _code.dispose();
-    _codeFocus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final phone = _phone.text.trim();
-    final error = _phoneError(phone);
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    try {
-      await app.session.sendSmsCode(phone);
-      if (!mounted) return;
-      setState(() {
-        _sending = false;
-        _countdown = _cooldown;
-      });
-      _codeFocus.requestFocus();
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (!mounted) return timer.cancel();
-        setState(() => _countdown--);
-        if (_countdown <= 0) timer.cancel();
-      });
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _sending = false;
-        _error = _message(error);
-      });
-    }
-  }
-
-  Future<void> _submit() async {
-    final phone = _phone.text.trim();
-    final code = _code.text.trim();
-    final phoneError = _phoneError(phone);
-    final error =
-        phoneError ??
-        (RegExp(r'^\d{4,6}$').hasMatch(code) ? null : '请输入 4-6 位验证码');
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final profile = await app.session.signInWithSms(phone, code);
-      if (mounted) widget.onDone(profile);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = _message(error);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.surfaces;
-    final counting = _countdown > 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _phone,
-          keyboardType: TextInputType.phone,
-          autofillHints: const [AutofillHints.telephoneNumber],
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(11),
-          ],
-          textInputAction: TextInputAction.next,
-          decoration: _input(context, '手机号', AppIcons.phone),
-          onSubmitted: (_) => counting ? _codeFocus.requestFocus() : _send(),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _code,
-                focusNode: _codeFocus,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                textInputAction: TextInputAction.done,
-                decoration: _input(context, '验证码', AppIcons.sms),
-                onSubmitted: (_) => _submit(),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 112,
-              height: 48,
-              child: Pressable(
-                onTap: counting || _sending ? null : _send,
-                child: AnimatedContainer(
-                  duration: AppMotion.standard,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: counting ? s.chip : s.lime.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: AppMotion.quick,
-                    transitionBuilder: (child, animation) => SlideTransition(
-                      position: Tween(
-                        begin: const Offset(0, 0.4),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: FadeTransition(opacity: animation, child: child),
-                    ),
-                    child: _sending
-                        ? const SizedBox(
-                            key: ValueKey('sending'),
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            counting ? '${_countdown}s' : '获取验证码',
-                            key: ValueKey(counting ? _countdown : -1),
-                            style: context.text.labelLarge?.copyWith(
-                              color: counting ? s.textSecondary : s.lime,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        _ErrorText(_error),
-        const SizedBox(height: 18),
-        _SubmitButton(label: '登录', busy: _busy, onPressed: _submit),
-      ],
-    );
-  }
-}
-
-// ----------------------------------------------------------------- password
-
-class _PasswordPanel extends StatefulWidget {
-  const _PasswordPanel({required this.onDone});
-
-  final ValueChanged<UserProfile> onDone;
-
-  @override
-  State<_PasswordPanel> createState() => _PasswordPanelState();
-}
-
-class _PasswordPanelState extends State<_PasswordPanel> {
-  final _phone = TextEditingController();
-  final _password = TextEditingController();
-  bool _obscure = true;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _phone.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final phone = _phone.text.trim();
-    final error =
-        _phoneError(phone) ?? (_password.text.isEmpty ? '请输入密码' : null);
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final profile = await app.session.signInWithPassword(
-        phone,
-        _password.text,
-      );
-      if (mounted) widget.onDone(profile);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = _message(error);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.surfaces;
-    return AutofillGroup(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            autofillHints: const [AutofillHints.username],
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(11),
-            ],
-            textInputAction: TextInputAction.next,
-            decoration: _input(context, '手机号', AppIcons.phone),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _password,
-            obscureText: _obscure,
-            autofillHints: const [AutofillHints.password],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _submit(),
-            decoration: _input(
-              context,
-              '密码',
-              AppIcons.lock,
-              suffix: IconButton(
-                tooltip: _obscure ? '显示密码' : '隐藏密码',
-                onPressed: () => setState(() => _obscure = !_obscure),
-                icon: AnimatedSwitcher(
-                  duration: AppMotion.quick,
-                  transitionBuilder: (child, animation) =>
-                      ScaleTransition(scale: animation, child: child),
-                  child: AppIcon(
-                    _obscure ? AppIcons.visibilityOff : AppIcons.visibility,
-                    key: ValueKey(_obscure),
-                    size: 20,
-                    color: s.textSecondary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          _ErrorText(_error),
-          const SizedBox(height: 10),
-          Text(
-            '密码登录容易触发网易云安全验证，失败时请改用扫码或验证码。',
-            style: context.text.bodySmall?.copyWith(
-              color: s.textTertiary,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SubmitButton(label: '登录', busy: _busy, onPressed: _submit),
-        ],
-      ),
-    );
-  }
-}
-
-// ------------------------------------------------------------------- cookie
-
-class _CookiePanel extends StatefulWidget {
-  const _CookiePanel({required this.onDone});
-
-  final ValueChanged<UserProfile> onDone;
-
-  @override
-  State<_CookiePanel> createState() => _CookiePanelState();
-}
-
-class _CookiePanelState extends State<_CookiePanel> {
-  final _cookie = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _cookie.dispose();
-    super.dispose();
-  }
-
-  /// Accepts `MUSIC_U=...` anywhere in the text or a bare token.
-  static String? _validate(String raw) {
-    final text = raw.trim();
-    if (text.isEmpty) return '请粘贴 Cookie';
-    if (text.contains('MUSIC_U=')) return null;
-    if (!text.contains('=') && !text.contains(' ') && text.length >= 32) {
-      return null;
-    }
-    return 'Cookie 中需要包含 MUSIC_U';
-  }
-
-  Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (text == null || text.isEmpty) return;
-    _cookie.text = text.trim();
-    setState(() => _error = null);
-  }
-
-  Future<void> _submit() async {
-    final error = _validate(_cookie.text);
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final profile = await app.session.signInWithCookie(_cookie.text.trim());
-      if (mounted) widget.onDone(profile);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = _message(error);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.surfaces;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _cookie,
-          minLines: 4,
-          maxLines: 6,
-          keyboardType: TextInputType.multiline,
-          style: context.text.bodySmall?.copyWith(fontFamily: 'monospace'),
-          decoration: InputDecoration(
-            hintText: 'MUSIC_U=...; __csrf=...',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
-              borderSide: BorderSide.none,
-            ),
-            contentPadding: const EdgeInsets.all(14),
-          ),
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '在浏览器登录 music.163.com 后，从开发者工具复制 Cookie。',
-                style: context.text.bodySmall?.copyWith(
-                  color: s.textTertiary,
-                  height: 1.5,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            PillChip(
-              label: '粘贴',
-              icon: AppIcons.paste,
-              selected: false,
-              dense: true,
-              onTap: _paste,
-            ),
-          ],
-        ),
-        _ErrorText(_error),
-        const SizedBox(height: 16),
-        _SubmitButton(label: '登录', busy: _busy, onPressed: _submit),
-      ],
     );
   }
 }

@@ -78,17 +78,24 @@ class _ArtistPageState extends State<ArtistPage> {
     _albums = guardFuture(
       app.library.artistAlbums(id, limit: 60).then((page) => page.items),
     );
-    _description = guardFuture(app.library.artistDescription(id));
-    _similar = app.library
-        .similarArtists(id)
-        .catchError((Object _) => const <Artist>[]);
+    _description = Future.value(
+      ArtistDescription(briefDesc: _detail?.briefDesc),
+    );
+    _similar = Future.value(const <Artist>[]);
     unawaited(_loadDetail());
   }
 
   Future<void> _loadDetail() async {
     try {
       final detail = await app.library.artistDetail(widget.artistId);
-      if (mounted) setState(() => _detail = detail);
+      if (mounted) {
+        setState(() {
+          _detail = detail;
+          _description = Future.value(
+            ArtistDescription(briefDesc: detail.briefDesc),
+          );
+        });
+      }
     } on Object catch (error) {
       if (mounted && _detail == null) showToast(context, describeError(error));
     }

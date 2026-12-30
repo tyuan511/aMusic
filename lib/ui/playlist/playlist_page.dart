@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../../core/errors.dart';
 import '../../core/format.dart';
-import '../../models/comment_target.dart';
 import '../../models/playlist.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
@@ -15,8 +14,6 @@ import '../browse_widgets/playback.dart';
 import '../browse_widgets/sheets.dart';
 import '../browse_widgets/track_collection_view.dart';
 import '../login/login_dialog.dart';
-import '../shared/comments_view.dart';
-import '../shared/playlist_picker.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
@@ -134,29 +131,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
     }
   }
 
-  void _openComments() => showComments(
-    context,
-    CommentTarget(
-      CommentResource.playlist,
-      widget.playlistId,
-      title: _playlist.name,
-    ),
-  );
-
   void _more() {
     final playlist = _playlist;
-    final tracks = _detail?.tracks ?? const [];
     unawaited(
       showActionSheet(
         context,
         title: playlist.name,
         actions: [
-          if (tracks.isNotEmpty)
-            SheetAction(
-              icon: AppIcons.libraryAdd,
-              label: '全部收藏到歌单',
-              onSelected: () => showAddToPlaylist(context, tracks),
-            ),
           if (!_isDaily)
             SheetAction(
               icon: AppIcons.link,
@@ -177,35 +158,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
             label: '刷新',
             onSelected: () => unawaited(_load(force: true)),
           ),
-          if (_isOwn && !playlist.isLikedSongs)
-            SheetAction(
-              icon: AppIcons.delete,
-              label: '删除歌单',
-              destructive: true,
-              onSelected: _delete,
-            ),
         ],
       ),
     );
-  }
-
-  Future<void> _delete() async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: '删除歌单',
-      message: '确定删除「${_playlist.name}」吗？此操作无法撤销。',
-      confirmLabel: '删除',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    try {
-      await app.library.deletePlaylist(widget.playlistId);
-      if (!mounted) return;
-      showToast(context, '已删除歌单');
-      Navigator.of(context).maybePop();
-    } on Object catch (error) {
-      if (mounted) showToast(context, describeError(error));
-    }
   }
 
   @override
@@ -240,7 +195,6 @@ class _PlaylistPageState extends State<PlaylistPage> {
             ? null
             : () => _play(shuffle: true),
         onSubscribe: _toggleSubscribe,
-        onComments: _isDaily ? null : _openComments,
       ),
     );
   }
@@ -255,7 +209,6 @@ class _PlaylistHero extends StatelessWidget {
     required this.onPlay,
     required this.onShuffle,
     required this.onSubscribe,
-    required this.onComments,
   });
 
   final Playlist playlist;
@@ -265,7 +218,6 @@ class _PlaylistHero extends StatelessWidget {
   final VoidCallback? onPlay;
   final VoidCallback? onShuffle;
   final VoidCallback onSubscribe;
-  final VoidCallback? onComments;
 
   @override
   Widget build(BuildContext context) {
@@ -315,12 +267,6 @@ class _PlaylistHero extends StatelessWidget {
               tooltip: subscribed ? '取消收藏' : '收藏歌单',
               active: subscribed,
               onPressed: onSubscribe,
-            ),
-          if (onComments != null)
-            RoundIconButton(
-              icon: AppIcons.chatBubble,
-              tooltip: '评论',
-              onPressed: onComments,
             ),
         ],
       ),

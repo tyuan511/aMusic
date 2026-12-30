@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../models/search.dart';
-import '../../router.dart';
-import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
 import '../widgets/app_icon.dart';
@@ -243,41 +241,6 @@ class SuggestionsPanel extends StatelessWidget {
             leading: const _SuggestIcon(icon: AppIcons.search),
             onTap: () => onSearch(keyword),
           ),
-      for (final song in suggestions.songs.take(4))
-        MediaRow(
-          title: song.name,
-          subtitle: '单曲',
-          meta: song.artistText,
-          coverUrl: song.album.picUrl,
-          coverSize: 44,
-          onTap: () => app.player.playSongs([song], sourceTitle: song.name),
-        ),
-      for (final artist in suggestions.artists.take(3))
-        MediaRow(
-          title: artist.name,
-          subtitle: '歌手',
-          coverUrl: artist.picUrl,
-          coverSize: 44,
-          circleCover: true,
-          onTap: () => openArtist(context, artist.id, preview: artist),
-        ),
-      for (final album in suggestions.albums.take(3))
-        MediaRow(
-          title: album.name,
-          subtitle: '专辑',
-          meta: album.artistText,
-          coverUrl: album.picUrl,
-          coverSize: 44,
-          onTap: () => openAlbum(context, album.id, preview: album),
-        ),
-      for (final playlist in suggestions.playlists.take(3))
-        MediaRow(
-          title: playlist.name,
-          subtitle: '歌单',
-          coverUrl: playlist.coverUrl,
-          coverSize: 44,
-          onTap: () => openPlaylist(context, playlist),
-        ),
     ];
     return ListView.builder(
       padding: EdgeInsets.fromLTRB(

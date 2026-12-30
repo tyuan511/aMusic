@@ -1,6 +1,6 @@
 import 'json_utils.dart';
 
-/// Audio quality levels accepted by `/song/url/v1?level=`.
+/// Audio quality levels accepted by the car OpenAPI endpoints (`level=`).
 enum AudioLevel {
   standard('standard', '标准', 128000),
   higher('higher', '较高', 192000),
@@ -37,7 +37,7 @@ enum AudioLevel {
   ];
 }
 
-/// `fee` field of a track.
+/// `fee` / `songFee` field of a track.
 enum SongFee {
   free(0),
   vip(1),
@@ -67,10 +67,22 @@ enum SongFee {
   }
 }
 
+/// Extracts the opaque OpenAPI string ID (`id` when it is non-numeric).
+String? openApiIdOf(Map<String, dynamic> json, {String key = 'id'}) {
+  final raw = json[key];
+  if (raw is String && raw.isNotEmpty && int.tryParse(raw) == null) {
+    return raw;
+  }
+  final explicit = json['openId'];
+  if (explicit is String && explicit.isNotEmpty) return explicit;
+  return null;
+}
+
 class Artist {
   const Artist({
     required this.id,
     required this.name,
+    this.openId,
     this.picUrl,
     this.alias = const [],
     this.albumSize,
@@ -78,29 +90,33 @@ class Artist {
   });
 
   final int id;
+  final String? openId;
   final String name;
 
   /// Portrait, `null` when NetEase only has its grey placeholder.
   final String? picUrl;
 
-  /// Alternative names (`alias` / `alia` / `trans`).
+  /// Alternative names (`alias` / `alia` / `trans` / `transName`).
   final List<String> alias;
 
-  /// Only present in search / similar artist payloads.
   final int? albumSize;
   final int? musicSize;
 
   factory Artist.fromJson(Map<String, dynamic> json) {
-    final trans = jsonText(json['trans']);
+    final trans = jsonText(json['trans']) ?? jsonText(json['transName']);
     final alias = {
       ...jsonStrings(json['alias'] ?? json['alia']),
       ...jsonStrings(json['transNames']),
       ?trans,
     }.toList(growable: false);
+    final origId = jsonIntOrNull(json['originalId']);
+    final id = origId != null && origId > 0 ? origId : jsonInt(json['id']);
     return Artist(
-      id: jsonInt(json['id']),
+      id: id,
+      openId: openApiIdOf(json),
       name: jsonString(json['name']) ?? '',
       picUrl: jsonImage([
+        json['coverImgUrl'],
         json['picUrl'],
         json['avatar'],
         json['cover'],
@@ -112,40 +128,57 @@ class Artist {
     );
   }
 
-  /// Old `/search` payloads use `artists`, new ones use `ar`.
   static List<Artist> listFrom(Object? raw) {
     if (raw is! List) return const [];
     return jsonMaps(raw).map(Artist.fromJson).toList(growable: false);
   }
 
-  /// Only id/name (+ picture when known), which is what queues persist.
   Map<String, dynamic> toJson() => {
     'id': id,
+    if (openId != null) 'openId': openId,
     'name': name,
     if (picUrl != null) 'picUrl': picUrl,
   };
 }
 
 class AlbumRef {
-  const AlbumRef({required this.id, required this.name, this.picUrl});
+  const AlbumRef({
+    required this.id,
+    required this.name,
+    this.openId,
+    this.picUrl,
+  });
 
   final int id;
+  final String? openId;
   final String name;
   final String? picUrl;
 
-  factory AlbumRef.fromJson(Map<String, dynamic> json) => AlbumRef(
-    id: (json['id'] as num?)?.toInt() ?? 0,
-    name: json['name'] as String? ?? '',
-    picUrl: jsonText(json['picUrl']) ?? jsonText(json['blurPicUrl']),
-  );
+  factory AlbumRef.fromJson(Map<String, dynamic> json) {
+    final origId = jsonIntOrNull(json['originalId']);
+    final id = origId != null && origId > 0 ? origId : jsonInt(json['id']);
+    return AlbumRef(
+      id: id,
+      openId: openApiIdOf(json),
+      name: json['name'] as String? ?? '',
+      picUrl:
+          jsonText(json['coverImgUrl']) ??
+          jsonText(json['picUrl']) ??
+          jsonText(json['blurPicUrl']),
+    );
+  }
 
-  /// Old `/search` payloads use `album`, new ones use `al`.
   static AlbumRef? from(Object? raw) {
     final map = jsonMap(raw);
     return map == null ? null : AlbumRef.fromJson(map);
   }
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'picUrl': picUrl};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    if (openId != null) 'openId': openId,
+    'name': name,
+    'picUrl': picUrl,
+  };
 }
 
 class Song {
@@ -155,6 +188,7 @@ class Song {
     required this.artists,
     required this.album,
     required this.duration,
+    this.openId,
     this.fee = SongFee.free,
     this.playable = true,
     this.maxLevel,
@@ -164,19 +198,8 @@ class Song {
     this.cd,
   });
 
-  /// Same as [listFrom] but matches privileges by song id instead of
-  /// position (song/detail answers them in a separate, unordered array).
-  static List<Song> listWithPrivileges(Object? raw, Object? privileges) {
-    final byId = {
-      for (final priv in jsonMaps(privileges)) jsonInt(priv['id']): priv,
-    };
-    return [
-      for (final map in jsonMaps(raw))
-        Song.fromJson(map, privilege: byId[jsonInt(map['id'])]),
-    ];
-  }
-
   final int id;
+  final String? openId;
   final String name;
   final List<Artist> artists;
   final AlbumRef album;
@@ -186,11 +209,11 @@ class Song {
   /// `false` when the track is greyed out (copyright removed).
   final bool playable;
 
-  /// Highest quality the account is allowed to stream, from `privilege`.
+  /// Highest quality available (`maxBrLevel`).
   final String? maxLevel;
   final List<String> alias;
 
-  /// Not part of the API payload; merged in from the user's liked list.
+  /// Whether the track is liked (`liked` field from OpenAPI or local toggle).
   final bool liked;
 
   /// Track number inside its album (`no`), when the payload has one.
@@ -206,12 +229,14 @@ class Song {
       alias.isEmpty || alias.first.isEmpty ? name : '$name (${alias.first})';
 
   Song copyWith({
+    String? openId,
     bool? liked,
     AlbumRef? album,
     bool? playable,
     String? maxLevel,
   }) => Song(
     id: id,
+    openId: openId ?? this.openId,
     name: name,
     artists: artists,
     album: album ?? this.album,
@@ -225,27 +250,75 @@ class Song {
     cd: cd,
   );
 
-  /// Parses the `ar` / `al` / `dt` shape used by `/cloudsearch`,
-  /// `/playlist/detail`, `/playlist/track/all` and `/recommend/songs`, and
-  /// falls back to the legacy `artists` / `album` / `duration` shape.
+  /// Parses OpenAPI car responses (`originalId`, opaque `id`, `artists` /
+  /// `fullArtists`, `album`, `coverImgUrl`, `songFee`, `playFlag`, `liked`)
+  /// as well as persisted snapshots (`id`, `ar`, `al`, `dt`).
   factory Song.fromJson(
     Map<String, dynamic> json, {
     Map<String, dynamic>? privilege,
   }) {
     final priv = privilege ?? jsonMap(json['privilege']);
+    final origId = jsonIntOrNull(json['originalId']);
+    final id = origId != null && origId > 0 ? origId : jsonInt(json['id']);
+
+    // Artists: OpenAPI sometimes leaves `artists` empty and populates
+    // `fullArtists` or flat `artistName`/`artistId`.
+    var artists = Artist.listFrom(
+      json['artists'] ?? json['ar'],
+    );
+    if (artists.isEmpty) {
+      artists = Artist.listFrom(json['fullArtists']);
+    }
+    if (artists.isEmpty) {
+      final flatName = jsonText(json['artistName']);
+      if (flatName != null) {
+        artists = [
+          Artist(
+            id: jsonInt(json['originalArtistId']),
+            openId: openApiIdOf(json, key: 'artistId'),
+            name: flatName,
+          ),
+        ];
+      }
+    }
+
+    // Album: nested object (`album` / `al`) or flat (`albumName`/`albumId`).
+    final coverUrl = jsonText(json['coverImgUrl']);
+    var album =
+        AlbumRef.from(json['album'] ?? json['al']) ??
+        AlbumRef(
+          id: jsonInt(json['originalAlbumId']),
+          openId: openApiIdOf(json, key: 'albumId'),
+          name: jsonString(json['albumName']) ?? '',
+          picUrl: coverUrl,
+        );
+    if (album.picUrl == null && coverUrl != null) {
+      album = AlbumRef(
+        id: album.id,
+        openId: album.openId,
+        name: album.name,
+        picUrl: coverUrl,
+      );
+    }
+
     final playable = _resolvePlayable(json, priv);
+    final rawFee = json['songFee'] ?? json['fee'] ?? priv?['fee'];
+    final fee = jsonBool(json['vipFlag']) && rawFee == null
+        ? SongFee.vip
+        : SongFee.fromValue(jsonIntOrNull(rawFee));
+
     return Song(
-      id: jsonInt(json['id']),
+      id: id,
+      openId: openApiIdOf(json),
       name: (json['name'] as String?) ?? '',
-      artists: Artist.listFrom(json['ar'] ?? json['artists']),
-      album:
-          AlbumRef.from(json['al'] ?? json['album']) ??
-          const AlbumRef(id: 0, name: ''),
+      artists: artists,
+      album: album,
       duration: Duration(milliseconds: _durationMs(json)),
-      fee: SongFee.fromValue(jsonIntOrNull(json['fee'] ?? priv?['fee'])),
+      fee: fee,
       playable: playable,
-      maxLevel: jsonText(priv?['maxBrLevel']),
+      maxLevel: jsonText(json['maxBrLevel'] ?? priv?['maxBrLevel']),
       alias: jsonStrings(json['alia'] ?? json['alias']),
+      liked: jsonBool(json['liked']),
       no: _positive(json['no']),
       cd: _positive(json['cd'] ?? json['disc']),
     );
@@ -256,22 +329,23 @@ class Song {
     return value == null || value <= 0 ? null : value;
   }
 
-  static int _durationMs(Map<String, dynamic> json) {
-    return jsonInt(json['dt'] ?? json['duration'] ?? json['playTime']);
-  }
+  static int _durationMs(Map<String, dynamic> json) =>
+      jsonInt(json['duration'] ?? json['dt'] ?? json['playTime']);
 
   static bool _resolvePlayable(
     Map<String, dynamic> json,
     Map<String, dynamic>? priv,
   ) {
-    // `st` < 0 means the track was taken down.
+    // OpenAPI: `noCopyrightRcmd` / `playFlag`.
+    if (json.containsKey('playFlag')) {
+      final canPlay = jsonBool(json['playFlag']);
+      final canTrial = jsonBool(json['freeTrailFlag']);
+      if (!canPlay && !canTrial) return false;
+      return true;
+    }
     final st = jsonIntOrNull(json['st']);
     if (st != null && st < 0) return false;
     if (priv == null) return true;
-    // In privilege payloads `code` 0 and 200 both mean "fine"; anything else
-    // (404, -110...) means the account may not stream it. Whether the account
-    // actually can is only known after requesting the play url, so this is the
-    // most the metadata can tell us.
     final code = jsonIntOrNull(priv['code']);
     if (code != null && code != 0 && code != 200) return false;
     return true;
@@ -284,8 +358,7 @@ class Song {
     if (raw is! List) return const [];
     final result = <Song>[];
     for (var i = 0; i < raw.length; i++) {
-      final item = raw[i];
-      final map = jsonMap(item);
+      final map = jsonMap(raw[i]);
       if (map == null) continue;
       Map<String, dynamic>? priv;
       if (privileges != null && i < privileges.length) priv = privileges[i];
@@ -294,16 +367,16 @@ class Song {
     return result;
   }
 
-  /// Persisted by `PlaybackSnapshot`. Deliberately has no `st` (playability)
-  /// flag: whether a track streams is decided by the server on play.
   Map<String, dynamic> toJson() => {
     'id': id,
+    if (openId != null) 'openId': openId,
     'name': name,
     'ar': artists.map((a) => a.toJson()).toList(),
     'al': album.toJson(),
     'dt': duration.inMilliseconds,
     'fee': fee.value,
     'alia': alias,
+    if (liked) 'liked': true,
     if (no != null) 'no': no,
     if (cd != null) 'cd': cd,
     if (maxLevel != null) 'privilege': {'maxBrLevel': maxLevel},
