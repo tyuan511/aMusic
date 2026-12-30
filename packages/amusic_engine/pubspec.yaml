@@ -10,7 +10,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  code_assets: ^2.2.0
   ffi: ^2.1.0
+  hooks: ^2.0.0
   just_audio_platform_interface: ^4.5.0
 
 dev_dependencies:
