@@ -10,6 +10,7 @@ import '../browse_widgets/future_section.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/media_cards.dart';
 import '../browse_widgets/paged.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 
@@ -76,7 +77,7 @@ class _ArtistAlbumsPageState extends State<ArtistAlbumsPage> {
                 child = const EmptyView(
                   key: ValueKey('empty'),
                   message: '暂无专辑',
-                  icon: Icons.album_outlined,
+                  icon: AppIcons.album,
                 );
               } else {
                 child = _grid(context);

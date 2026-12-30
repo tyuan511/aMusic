@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 import 'cover_image.dart';
 
 /// Shared building blocks of the "midnight lime" design language.
@@ -99,7 +100,7 @@ class PillChip extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback? onTap;
-  final IconData? icon;
+  final AppIconData? icon;
   final bool dense;
 
   @override
@@ -135,7 +136,7 @@ class PillChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: dense ? 15 : 17, color: foreground),
+              AppIcon(icon!, size: dense ? 15 : 17, color: foreground),
               const SizedBox(width: 6),
             ],
             AnimatedDefaultTextStyle(
@@ -213,9 +214,10 @@ class RoundIconButton extends StatelessWidget {
     this.color,
     this.iconColor,
     this.active = false,
+    this.filled = false,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final VoidCallback? onPressed;
   final String? tooltip;
   final double size;
@@ -225,6 +227,7 @@ class RoundIconButton extends StatelessWidget {
   final Color? color;
   final Color? iconColor;
   final bool active;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -252,11 +255,12 @@ class RoundIconButton extends StatelessWidget {
             scale: animation,
             child: FadeTransition(opacity: animation, child: child),
           ),
-          child: Icon(
+          child: AppIcon(
             icon,
-            key: ValueKey(icon),
+            key: ValueKey((icon, filled)),
             size: iconSize ?? size * 0.46,
             color: fg,
+            filled: filled,
           ),
         ),
       ),
@@ -291,7 +295,7 @@ class AccentPlayButton extends StatelessWidget {
     final s = context.surfaces;
     final fill = onPressed == null ? s.chip : (color ?? s.lime);
     final fg = onPressed == null ? s.textTertiary : (iconColor ?? s.onLime);
-    final icon = playing ? Icons.pause_rounded : Icons.play_arrow_rounded;
+    final icon = playing ? AppIcons.pause : AppIcons.play;
     return Tooltip(
       message: playing ? '暂停' : '播放',
       child: Pressable(
@@ -334,11 +338,12 @@ class AccentPlayButton extends StatelessWidget {
                         color: fg,
                       ),
                     )
-                  : Icon(
+                  : AppIcon(
                       icon,
                       key: ValueKey(icon),
-                      size: size * 0.5,
+                      size: size * 0.44,
                       color: fg,
+                      filled: true,
                     ),
             ),
           ),
@@ -376,10 +381,11 @@ class RowPlayButton extends StatelessWidget {
           color: playing ? s.lime : s.chip,
           shape: BoxShape.circle,
         ),
-        child: Icon(
-          playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-          size: size * 0.5,
+        child: AppIcon(
+          playing ? AppIcons.pause : AppIcons.play,
+          size: size * 0.44,
           color: playing ? s.onLime : context.colors.onSurface,
+          filled: true,
         ),
       ),
     );
@@ -730,7 +736,7 @@ class PageHeader extends StatelessWidget {
           children: [
             if (onBack != null || canPop)
               RoundIconButton(
-                icon: Icons.arrow_back_rounded,
+                icon: AppIcons.arrowBack,
                 tooltip: '返回',
                 color: buttonColor,
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),

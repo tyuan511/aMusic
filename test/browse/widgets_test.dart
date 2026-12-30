@@ -4,6 +4,7 @@ import 'package:amusic/theme/app_theme.dart';
 import 'package:amusic/ui/browse_widgets/cards.dart';
 import 'package:amusic/ui/home/home_hero.dart';
 import 'package:amusic/ui/search/search_discovery.dart';
+import 'package:amusic/ui/widgets/app_icon.dart';
 import 'package:amusic/ui/widgets/kit.dart';
 import 'package:amusic/ui/widgets/song_tile.dart';
 import 'package:flutter/material.dart';
@@ -188,7 +189,7 @@ void main() {
             ),
             LimePillButton(
               label: '播放全部',
-              icon: Icons.play_arrow_rounded,
+              icon: AppIcons.play,
               onPressed: () {},
             ),
           ],

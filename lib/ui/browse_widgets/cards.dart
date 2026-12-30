@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../login/login_dialog.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
@@ -305,7 +306,7 @@ class SignInCard extends StatelessWidget {
                 color: s.lavender.withValues(alpha: 0.18),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.person_rounded, color: s.lavender, size: 26),
+              child: AppIcon(AppIcons.person, color: s.lavender, size: 26),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -352,7 +353,7 @@ class EntryCard extends StatelessWidget {
     this.tint,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
@@ -383,7 +384,7 @@ class EntryCard extends StatelessWidget {
                 color: color.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
               ),
-              child: Icon(icon, color: color, size: 26),
+              child: AppIcon(icon, color: color, size: 26),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -412,7 +413,7 @@ class EntryCard extends StatelessWidget {
             AnimatedSlide(
               offset: hovering ? const Offset(0.15, 0) : Offset.zero,
               duration: AppMotion.standard,
-              child: Icon(Icons.chevron_right_rounded, color: s.textTertiary),
+              child: AppIcon(AppIcons.chevronRight, color: s.textTertiary),
             ),
           ],
         ),
@@ -438,7 +439,12 @@ class PlayCountPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.play_arrow_rounded, size: 12, color: Colors.white),
+          const AppIcon(
+            AppIcons.play,
+            size: 11,
+            color: Colors.white,
+            filled: true,
+          ),
           const SizedBox(width: 2),
           Text(
             text,

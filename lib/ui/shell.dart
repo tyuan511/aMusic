@@ -8,6 +8,7 @@ import '../core/prefs.dart';
 import '../services/app.dart' as services;
 import '../theme/app_theme.dart';
 import 'shortcuts.dart';
+import 'widgets/app_icon.dart';
 import 'widgets/kit.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/sidebar.dart';
@@ -372,12 +373,15 @@ class FloatingNavBar extends StatelessWidget {
                                           : s.textSecondary,
                                     ),
                                     duration: AppMotion.standard,
-                                    builder: (context, color, _) => Icon(
+                                    builder: (context, color, _) => AppIcon(
                                       i == selectedIndex
                                           ? navDestinations[i].selectedIcon
                                           : navDestinations[i].icon,
-                                      size: 24,
+                                      size: 23,
                                       color: color,
+                                      strokeWidth: i == selectedIndex
+                                          ? 2.1
+                                          : 1.65,
                                     ),
                                   ),
                                 ),

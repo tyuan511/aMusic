@@ -8,6 +8,7 @@ import '../../models/song.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../shell.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
@@ -233,12 +234,12 @@ class _TrackCollectionViewState extends State<TrackCollectionView> {
         SliverToBoxAdapter(
           child: EmptyView(
             message: widget.emptyMessage,
-            icon: Icons.music_off_rounded,
+            icon: AppIcons.musicOff,
           ),
         )
       else if (_entries.isEmpty)
         const SliverToBoxAdapter(
-          child: EmptyView(message: '没有匹配的歌曲', icon: Icons.search_off_rounded),
+          child: EmptyView(message: '没有匹配的歌曲', icon: AppIcons.searchOff),
         )
       else
         SliverContent(
@@ -347,14 +348,14 @@ class _Toolbar extends StatelessWidget {
           isDense: true,
           hintText: '在列表中搜索',
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          prefixIcon: const Icon(Icons.search_rounded, size: 19),
+          prefixIcon: const AppIcon(AppIcons.search, size: 19),
           suffixIcon: ValueListenableBuilder(
             valueListenable: controller,
             builder: (context, value, _) => value.text.isEmpty
                 ? const SizedBox.shrink()
                 : IconButton(
                     tooltip: '清除',
-                    icon: const Icon(Icons.close_rounded, size: 17),
+                    icon: const AppIcon(AppIcons.close, size: 17),
                     onPressed: () {
                       controller.clear();
                       onChanged('');
@@ -400,7 +401,7 @@ class _DiscHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
       child: Row(
         children: [
-          Icon(Icons.album_rounded, size: 18, color: context.surfaces.lime),
+          AppIcon(AppIcons.album, size: 18, color: context.surfaces.lime),
           const SizedBox(width: 8),
           Text(
             'CD $disc',
@@ -449,7 +450,7 @@ class _LocateButton extends StatelessWidget {
           ],
         ),
         child: RoundIconButton(
-          icon: Icons.my_location_rounded,
+          icon: AppIcons.myLocation,
           tooltip: '定位当前播放',
           size: 50,
           active: true,

@@ -8,6 +8,7 @@ import '../../services/app.dart';
 import '../../services/local_library_service.dart';
 import '../../theme/app_theme.dart';
 import '../shell.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
@@ -173,19 +174,19 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
             ValueListenableBuilder<LocalScanState>(
               valueListenable: _library.scanState,
               builder: (context, scan, _) => RoundIconButton(
-                icon: Icons.radar_rounded,
+                icon: AppIcons.radar,
                 tooltip: '扫描',
                 active: scan.scanning,
                 onPressed: scan.scanning ? null : _library.scan,
               ),
             ),
             RoundIconButton(
-              icon: Icons.create_new_folder_rounded,
+              icon: AppIcons.createFolder,
               tooltip: '添加文件夹',
               onPressed: _addFolder,
             ),
             RoundIconButton(
-              icon: Icons.file_open_rounded,
+              icon: AppIcons.fileOpen,
               tooltip: '导入文件',
               onPressed: _import,
             ),
@@ -341,8 +342,8 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
                       hintText: '筛选歌曲、歌手、专辑',
-                      prefixIcon: Icon(
-                        Icons.search_rounded,
+                      prefixIcon: AppIcon(
+                        AppIcons.search,
                         size: 20,
                         color: s.textSecondary,
                       ),
@@ -350,7 +351,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                           ? null
                           : IconButton(
                               tooltip: '清除',
-                              icon: const Icon(Icons.close_rounded, size: 18),
+                              icon: const AppIcon(AppIcons.close, size: 18),
                               onPressed: _filter.clear,
                             ),
                       contentPadding: const EdgeInsets.symmetric(
@@ -374,8 +375,8 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                       leadingIcon: AnimatedOpacity(
                         duration: AppMotion.quick,
                         opacity: sort == _sort ? 1 : 0,
-                        child: Icon(
-                          Icons.check_rounded,
+                        child: AppIcon(
+                          AppIcons.check,
                           size: 18,
                           color: s.lime,
                         ),
@@ -385,7 +386,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                     ),
                 ],
                 builder: (context, controller, _) => RoundIconButton(
-                  icon: Icons.sort_rounded,
+                  icon: AppIcons.sort,
                   tooltip: '排序：${_sort.label}',
                   size: 44,
                   onPressed: () => controller.isOpen
@@ -439,7 +440,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
                 if (_group != null)
                   PillChip(
                     label: '返回${_view.label}',
-                    icon: Icons.arrow_back_rounded,
+                    icon: AppIcons.arrowBack,
                     selected: false,
                     dense: true,
                     onTap: () => setState(() => _group = null),
@@ -501,8 +502,8 @@ class _ScanBanner extends StatelessWidget {
                                     color: s.lime,
                                   ),
                                 )
-                              : Icon(
-                                  Icons.check_circle_rounded,
+                              : AppIcon(
+                                  AppIcons.checkCircle,
                                   key: const ValueKey('done'),
                                   size: 20,
                                   color: s.lime,
@@ -660,18 +661,18 @@ class _LocalSongRow extends StatelessWidget {
       trailing: MenuAnchor(
         menuChildren: [
           MenuItemButton(
-            leadingIcon: const Icon(Icons.play_arrow_rounded, size: 18),
+            leadingIcon: const AppIcon(AppIcons.play, size: 18, filled: true),
             onPressed: onPlay,
             child: const Text('播放'),
           ),
           MenuItemButton(
-            leadingIcon: const Icon(Icons.queue_music_rounded, size: 18),
+            leadingIcon: const AppIcon(AppIcons.queueMusic, size: 18),
             onPressed: () => app.player.playNext(song),
             child: const Text('下一首播放'),
           ),
           if (Platforms.isDesktop)
             MenuItemButton(
-              leadingIcon: const Icon(Icons.folder_open_rounded, size: 18),
+              leadingIcon: const AppIcon(AppIcons.folderOpen, size: 18),
               onPressed: () async {
                 final ok = await app.localLibrary.showInFolder(song.id);
                 if (!ok && track != null) onToast(track.path);
@@ -679,7 +680,7 @@ class _LocalSongRow extends StatelessWidget {
               child: const Text('在文件夹中显示'),
             ),
           MenuItemButton(
-            leadingIcon: const Icon(Icons.playlist_remove_rounded, size: 18),
+            leadingIcon: const AppIcon(AppIcons.playlistRemove, size: 18),
             onPressed: () async {
               await app.localLibrary.remove(song.id);
               onToast('已从本地音乐移除');
@@ -687,8 +688,8 @@ class _LocalSongRow extends StatelessWidget {
             child: const Text('从列表移除'),
           ),
           MenuItemButton(
-            leadingIcon: Icon(
-              Icons.delete_outline_rounded,
+            leadingIcon: AppIcon(
+              AppIcons.delete,
               size: 18,
               color: context.colors.error,
             ),
@@ -697,7 +698,7 @@ class _LocalSongRow extends StatelessWidget {
           ),
         ],
         builder: (context, controller, _) => RoundIconButton(
-          icon: Icons.more_horiz_rounded,
+          icon: AppIcons.moreHoriz,
           tooltip: '更多',
           size: 38,
           onPressed: () =>
@@ -807,7 +808,7 @@ class _MissingSection extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
                 child: Row(
                   children: [
-                    Icon(Icons.link_off_rounded, size: 20, color: s.peach),
+                    AppIcon(AppIcons.linkOff, size: 20, color: s.peach),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -826,8 +827,8 @@ class _MissingSection extends StatelessWidget {
                     AnimatedRotation(
                       turns: expanded ? 0.5 : 0,
                       duration: AppMotion.standard,
-                      child: Icon(
-                        Icons.expand_more_rounded,
+                      child: AppIcon(
+                        AppIcons.chevronDown,
                         color: s.textSecondary,
                       ),
                     ),
@@ -928,8 +929,8 @@ class _FoldersSection extends StatelessWidget {
                   PillChip(
                     label: '系统音乐文件夹',
                     icon: library.scansDefaultFolders
-                        ? Icons.check_rounded
-                        : Icons.add_rounded,
+                        ? AppIcons.check
+                        : AppIcons.add,
                     selected: library.scansDefaultFolders,
                     dense: true,
                     onTap: () async {
@@ -945,7 +946,7 @@ class _FoldersSection extends StatelessWidget {
                       onRemove: () => library.removeFolder(folder),
                     ),
                   RoundIconButton(
-                    icon: Icons.add_rounded,
+                    icon: AppIcons.add,
                     tooltip: '添加文件夹',
                     size: 36,
                     onPressed: onAdd,
@@ -989,7 +990,7 @@ class _FolderChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.folder_rounded, size: 15, color: s.lime),
+            AppIcon(AppIcons.folder, size: 15, color: s.lime),
             const SizedBox(width: 6),
             Text(name, style: context.text.labelLarge),
             const SizedBox(width: 2),
@@ -998,7 +999,7 @@ class _FolderChip extends StatelessWidget {
               visualDensity: VisualDensity.compact,
               iconSize: 16,
               onPressed: onRemove,
-              icon: Icon(Icons.close_rounded, color: s.textSecondary),
+              icon: AppIcon(AppIcons.close, size: 16, color: s.textSecondary),
             ),
           ],
         ),
@@ -1018,23 +1019,23 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _CenteredMessage(
-      icon: Icons.library_music_rounded,
+      icon: AppIcons.libraryMusic,
       title: '还没有本地音乐',
       subtitle: '扫描系统音乐文件夹，或添加存放歌曲的文件夹',
       actions: [
         FilledButton.icon(
           onPressed: app.localLibrary.scan,
-          icon: const Icon(Icons.radar_rounded, size: 18),
+          icon: const AppIcon(AppIcons.radar, size: 18),
           label: const Text('扫描'),
         ),
         OutlinedButton.icon(
           onPressed: onAddFolder,
-          icon: const Icon(Icons.create_new_folder_rounded, size: 18),
+          icon: const AppIcon(AppIcons.createFolder, size: 18),
           label: const Text('添加文件夹'),
         ),
         OutlinedButton.icon(
           onPressed: onImport,
-          icon: const Icon(Icons.file_open_rounded, size: 18),
+          icon: const AppIcon(AppIcons.fileOpen, size: 18),
           label: const Text('导入文件'),
         ),
       ],
@@ -1055,7 +1056,7 @@ class _PermissionState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _CenteredMessage(
-      icon: Icons.lock_outline_rounded,
+      icon: AppIcons.lock,
       title: '需要读取音乐的权限',
       subtitle: permanent
           ? '权限已被拒绝，请在系统设置中允许访问音乐和音频，或者手动选择文件夹'
@@ -1071,15 +1072,15 @@ class _PermissionState extends StatelessWidget {
               await app.localLibrary.scan();
             }
           },
-          icon: Icon(
-            permanent ? Icons.settings_rounded : Icons.refresh_rounded,
+          icon: AppIcon(
+            permanent ? AppIcons.settings : AppIcons.refresh,
             size: 18,
           ),
           label: Text(permanent ? '打开设置' : '重新授权'),
         ),
         OutlinedButton.icon(
           onPressed: onPickFolder,
-          icon: const Icon(Icons.folder_open_rounded, size: 18),
+          icon: const AppIcon(AppIcons.folderOpen, size: 18),
           label: const Text('选择文件夹'),
         ),
       ],
@@ -1110,7 +1111,7 @@ class _PermissionBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.lock_outline_rounded, size: 18, color: s.peach),
+            AppIcon(AppIcons.lock, size: 18, color: s.peach),
             const SizedBox(width: 10),
             const Expanded(child: Text('未授予音乐权限，系统音乐文件夹无法扫描')),
             TextButton(
@@ -1138,7 +1139,7 @@ class _CenteredMessage extends StatelessWidget {
     required this.actions,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String title;
   final String subtitle;
   final List<Widget> actions;
@@ -1168,7 +1169,7 @@ class _CenteredMessage extends StatelessWidget {
                     shape: BoxShape.circle,
                     boxShadow: [BoxShadow(color: s.glow, blurRadius: 32)],
                   ),
-                  child: Icon(icon, size: 38, color: s.lime),
+                  child: AppIcon(icon, size: 38, color: s.lime),
                 ),
                 const SizedBox(height: 18),
                 Text(

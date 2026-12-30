@@ -13,6 +13,7 @@ import '../../models/song.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
@@ -162,8 +163,8 @@ class _ShareSheetState extends State<_ShareSheet> {
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(
-                              Icons.download_rounded,
+                          : const AppIcon(
+                              AppIcons.download,
                               key: ValueKey('idle'),
                               size: 18,
                             ),
@@ -278,8 +279,8 @@ class LyricCard extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              Icon(
-                Icons.graphic_eq_rounded,
+              AppIcon(
+                AppIcons.graphicEq,
                 size: 14,
                 color: Colors.white.withValues(alpha: 0.6),
               ),
@@ -347,7 +348,7 @@ class LyricSelectionToolbar extends StatelessWidget {
       child: Row(
         children: [
           RoundIconButton(
-            icon: Icons.close_rounded,
+            icon: AppIcons.close,
             tooltip: '取消选择',
             size: 38,
             color: Colors.transparent,
@@ -365,14 +366,14 @@ class LyricSelectionToolbar extends StatelessWidget {
             ),
           ),
           RoundIconButton(
-            icon: Icons.copy_rounded,
+            icon: AppIcons.copy,
             tooltip: '复制',
             size: 38,
             onPressed: onCopy,
           ),
           const SizedBox(width: 8),
           RoundIconButton(
-            icon: Icons.image_outlined,
+            icon: AppIcons.image,
             tooltip: '分享为图片',
             size: 38,
             active: true,

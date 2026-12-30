@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/paged.dart';
 import '../browse_widgets/playback.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/song_tile.dart';
@@ -85,7 +86,8 @@ class _ArtistSongsPageState extends State<ArtistSongsPage> {
               ListenableBuilder(
                 listenable: controller,
                 builder: (context, _) => RoundIconButton(
-                  icon: Icons.play_arrow_rounded,
+                  icon: AppIcons.play,
+                  filled: true,
                   tooltip: '播放已加载的歌曲',
                   active: true,
                   onPressed: controller.items.isEmpty

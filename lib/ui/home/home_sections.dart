@@ -19,6 +19,7 @@ import '../browse_widgets/paged.dart';
 import '../browse_widgets/playback.dart';
 import '../browse_widgets/playlist_row.dart';
 import '../charts/charts_page.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import '../widgets/playlist_card.dart';
 import '../widgets/song_tile.dart';
@@ -261,7 +262,7 @@ class _HomeNewSongsState extends State<HomeNewSongs> {
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
                         child: LimePillButton(
                           label: '播放全部',
-                          icon: Icons.play_arrow_rounded,
+                          icon: AppIcons.play,
                           onPressed: () => playCollection(
                             context,
                             shown,
@@ -460,7 +461,7 @@ class _HomePlaylistsState extends State<HomePlaylists> {
                       child: Center(
                         child: LimePillButton(
                           label: '加载更多',
-                          icon: Icons.expand_more_rounded,
+                          icon: AppIcons.chevronDown,
                           loading: controller.loading,
                           onPressed: controller.loading
                               ? null

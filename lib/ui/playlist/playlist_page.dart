@@ -17,6 +17,7 @@ import '../browse_widgets/track_collection_view.dart';
 import '../login/login_dialog.dart';
 import '../shared/comments_view.dart';
 import '../shared/playlist_picker.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
 
@@ -152,13 +153,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
         actions: [
           if (tracks.isNotEmpty)
             SheetAction(
-              icon: Icons.library_add_rounded,
+              icon: AppIcons.libraryAdd,
               label: '全部收藏到歌单',
               onSelected: () => showAddToPlaylist(context, tracks),
             ),
           if (!_isDaily)
             SheetAction(
-              icon: Icons.link_rounded,
+              icon: AppIcons.link,
               label: '复制歌单链接',
               onSelected: () {
                 unawaited(
@@ -172,13 +173,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
               },
             ),
           SheetAction(
-            icon: Icons.refresh_rounded,
+            icon: AppIcons.refresh,
             label: '刷新',
             onSelected: () => unawaited(_load(force: true)),
           ),
           if (_isOwn && !playlist.isLikedSongs)
             SheetAction(
-              icon: Icons.delete_outline_rounded,
+              icon: AppIcons.delete,
               label: '删除歌单',
               destructive: true,
               onSelected: _delete,
@@ -223,7 +224,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       emptyMessage: '这个歌单还没有歌曲',
       barActions: [
         RoundIconButton(
-          icon: Icons.more_horiz_rounded,
+          icon: AppIcons.moreHoriz,
           tooltip: '更多',
           size: 42,
           onPressed: _more,
@@ -297,28 +298,27 @@ class _PlaylistHero extends StatelessWidget {
       actions: DetailActions(
         primary: LimePillButton(
           label: '播放全部',
-          icon: Icons.play_arrow_rounded,
+          icon: AppIcons.play,
           loading: !loaded,
           onPressed: onPlay,
         ),
         secondary: [
           RoundIconButton(
-            icon: Icons.shuffle_rounded,
+            icon: AppIcons.shuffle,
             tooltip: '随机播放',
             onPressed: onShuffle,
           ),
           if (canSubscribe)
             RoundIconButton(
-              icon: subscribed
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
+              icon: AppIcons.favorite,
+              filled: subscribed,
               tooltip: subscribed ? '取消收藏' : '收藏歌单',
               active: subscribed,
               onPressed: onSubscribe,
             ),
           if (onComments != null)
             RoundIconButton(
-              icon: Icons.chat_bubble_outline_rounded,
+              icon: AppIcons.chatBubble,
               tooltip: '评论',
               onPressed: onComments,
             ),

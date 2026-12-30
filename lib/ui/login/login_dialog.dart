@@ -9,6 +9,7 @@ import '../../models/playlist.dart' show UserProfile;
 import '../../services/app.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
@@ -96,7 +97,7 @@ class _LoginDialogState extends State<LoginDialog> {
                         ),
                       ),
                       RoundIconButton(
-                        icon: Icons.close_rounded,
+                        icon: AppIcons.close,
                         tooltip: '关闭',
                         size: 36,
                         onPressed: () => Navigator.of(context).pop(),
@@ -281,17 +282,17 @@ class _QrPanelState extends State<_QrPanel> {
                       child: switch (ticket.phase) {
                         QrPhase.scanned => const _QrOverlay(
                           key: ValueKey('scanned'),
-                          icon: Icons.phone_iphone_rounded,
+                          icon: AppIcons.phone,
                           label: '已扫描\n请在手机上确认',
                         ),
                         QrPhase.success => const _QrOverlay(
                           key: ValueKey('success'),
-                          icon: Icons.check_circle_rounded,
+                          icon: AppIcons.checkCircle,
                           label: '登录成功',
                         ),
                         QrPhase.expired || QrPhase.error => _QrOverlay(
                           key: ValueKey('stale${ticket.phase}'),
-                          icon: Icons.refresh_rounded,
+                          icon: AppIcons.refresh,
                           label: ticket.phase == QrPhase.expired
                               ? '二维码已过期\n点击刷新'
                               : (ticket.message ?? '获取失败\n点击重试'),
@@ -324,7 +325,7 @@ class _QrPanelState extends State<_QrPanel> {
               opacity: stale ? 0 : 1,
               child: TextButton.icon(
                 onPressed: stale ? null : _refresh,
-                icon: const Icon(Icons.refresh_rounded, size: 16),
+                icon: const AppIcon(AppIcons.refresh, size: 16),
                 label: const Text('刷新二维码'),
               ),
             ),
@@ -352,7 +353,7 @@ class _QrOverlay extends StatelessWidget {
     this.onTap,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String label;
   final VoidCallback? onTap;
 
@@ -374,7 +375,7 @@ class _QrOverlay extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(color: s.lime, shape: BoxShape.circle),
-              child: Icon(icon, size: 26, color: s.onLime),
+              child: AppIcon(icon, size: 26, color: s.onLime),
             ),
             const SizedBox(height: 10),
             Text(
@@ -418,8 +419,8 @@ class _ErrorText extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.error_outline_rounded,
+                    AppIcon(
+                      AppIcons.errorOutline,
                       size: 16,
                       color: context.colors.error,
                     ),
@@ -490,11 +491,11 @@ String? _phoneError(String phone) {
 InputDecoration _input(
   BuildContext context,
   String hint,
-  IconData icon, {
+  AppIconData icon, {
   Widget? suffix,
 }) => InputDecoration(
   hintText: hint,
-  prefixIcon: Icon(icon, size: 20, color: context.surfaces.textSecondary),
+  prefixIcon: AppIcon(icon, size: 20, color: context.surfaces.textSecondary),
   suffixIcon: suffix,
   border: OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
@@ -611,7 +612,7 @@ class _SmsPanelState extends State<_SmsPanel> {
             LengthLimitingTextInputFormatter(11),
           ],
           textInputAction: TextInputAction.next,
-          decoration: _input(context, '手机号', Icons.phone_iphone_rounded),
+          decoration: _input(context, '手机号', AppIcons.phone),
           onSubmitted: (_) => counting ? _codeFocus.requestFocus() : _send(),
         ),
         const SizedBox(height: 12),
@@ -628,7 +629,7 @@ class _SmsPanelState extends State<_SmsPanel> {
                   LengthLimitingTextInputFormatter(6),
                 ],
                 textInputAction: TextInputAction.done,
-                decoration: _input(context, '验证码', Icons.sms_rounded),
+                decoration: _input(context, '验证码', AppIcons.sms),
                 onSubmitted: (_) => _submit(),
               ),
             ),
@@ -754,7 +755,7 @@ class _PasswordPanelState extends State<_PasswordPanel> {
               LengthLimitingTextInputFormatter(11),
             ],
             textInputAction: TextInputAction.next,
-            decoration: _input(context, '手机号', Icons.phone_iphone_rounded),
+            decoration: _input(context, '手机号', AppIcons.phone),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -766,7 +767,7 @@ class _PasswordPanelState extends State<_PasswordPanel> {
             decoration: _input(
               context,
               '密码',
-              Icons.lock_rounded,
+              AppIcons.lock,
               suffix: IconButton(
                 tooltip: _obscure ? '显示密码' : '隐藏密码',
                 onPressed: () => setState(() => _obscure = !_obscure),
@@ -774,10 +775,8 @@ class _PasswordPanelState extends State<_PasswordPanel> {
                   duration: AppMotion.quick,
                   transitionBuilder: (child, animation) =>
                       ScaleTransition(scale: animation, child: child),
-                  child: Icon(
-                    _obscure
-                        ? Icons.visibility_off_rounded
-                        : Icons.visibility_rounded,
+                  child: AppIcon(
+                    _obscure ? AppIcons.visibilityOff : AppIcons.visibility,
                     key: ValueKey(_obscure),
                     size: 20,
                     color: s.textSecondary,
@@ -905,7 +904,7 @@ class _CookiePanelState extends State<_CookiePanel> {
             const SizedBox(width: 8),
             PillChip(
               label: '粘贴',
-              icon: Icons.content_paste_rounded,
+              icon: AppIcons.paste,
               selected: false,
               dense: true,
               onTap: _paste,

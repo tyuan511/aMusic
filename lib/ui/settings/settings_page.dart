@@ -22,6 +22,7 @@ import '../login/login_dialog.dart';
 import '../shell.dart';
 import '../ui_scale.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 import 'settings_widgets.dart';
@@ -90,7 +91,7 @@ class _AccountGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingsGroup(
       title: '账号',
-      icon: Icons.person_rounded,
+      icon: AppIcons.person,
       index: index,
       children: [
         ValueListenableBuilder(
@@ -126,7 +127,7 @@ class _SignedOut extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(color: s.chip, shape: BoxShape.circle),
-            child: Icon(Icons.person_outline_rounded, color: s.textSecondary),
+            child: AppIcon(AppIcons.person, color: s.textSecondary),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -341,7 +342,7 @@ class _AppearanceGroupState extends State<_AppearanceGroup> {
     final scale = _dragScale ?? (auto ? detected : settings.uiScale);
     return SettingsGroup(
       title: '外观',
-      icon: Icons.palette_rounded,
+      icon: AppIcons.palette,
       index: widget.index,
       children: [
         SettingsTile(
@@ -456,7 +457,7 @@ class _PlaybackGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingsGroup(
       title: '播放',
-      icon: Icons.graphic_eq_rounded,
+      icon: AppIcons.graphicEq,
       index: index,
       children: [
         SettingsTile(
@@ -476,8 +477,8 @@ class _PlaybackGroup extends StatelessWidget {
           builder: (context, eq, _) => SettingsTile(
             label: '音效与均衡器',
             subtitle: soundSummary(eq),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
+            trailing: AppIcon(
+              AppIcons.chevronRight,
               color: context.surfaces.textTertiary,
             ),
             onTap: () => showEqualizerSheet(context),
@@ -586,7 +587,7 @@ class _LyricsGroupState extends State<_LyricsGroup> {
     final resume = _resume ?? settings.lyricResumeSeconds;
     return SettingsGroup(
       title: '歌词',
-      icon: Icons.lyrics_rounded,
+      icon: AppIcons.lyrics,
       index: widget.index,
       children: [
         SliderTile(
@@ -889,7 +890,7 @@ class _StorageGroupState extends State<_StorageGroup> {
     final budget = widget.settings.audioCacheMb;
     return SettingsGroup(
       title: '存储',
-      icon: Icons.storage_rounded,
+      icon: AppIcons.storage,
       index: widget.index,
       children: [
         SettingsTile(
@@ -1010,7 +1011,7 @@ class _AboutGroupState extends State<_AboutGroup> {
     final s = context.surfaces;
     return SettingsGroup(
       title: '关于',
-      icon: Icons.info_outline_rounded,
+      icon: AppIcons.infoOutline,
       index: widget.index,
       children: [
         FutureBuilder<PackageInfo?>(
@@ -1033,7 +1034,7 @@ class _AboutGroupState extends State<_AboutGroup> {
                     : PillChip(
                         key: const ValueKey('check'),
                         label: '检查更新',
-                        icon: Icons.system_update_alt_rounded,
+                        icon: AppIcons.systemUpdate,
                         selected: false,
                         dense: true,
                         onTap: _check,
@@ -1088,8 +1089,8 @@ class _AboutGroupState extends State<_AboutGroup> {
                   subtitle: config.customPrefix.isEmpty
                       ? '未设置，暂时使用 GitHub 官方'
                       : config.customPrefix,
-                  trailing: Icon(
-                    Icons.edit_rounded,
+                  trailing: AppIcon(
+                    AppIcons.edit,
                     size: 18,
                     color: s.textSecondary,
                   ),
@@ -1109,8 +1110,8 @@ class _AboutGroupState extends State<_AboutGroup> {
         SettingsTile(
           label: 'GitHub',
           subtitle: UpdateService.repo,
-          trailing: Icon(
-            Icons.open_in_new_rounded,
+          trailing: AppIcon(
+            AppIcons.openInNew,
             size: 18,
             color: s.textSecondary,
           ),
@@ -1118,7 +1119,7 @@ class _AboutGroupState extends State<_AboutGroup> {
         ),
         SettingsTile(
           label: '开源许可',
-          trailing: Icon(Icons.chevron_right_rounded, color: s.textSecondary),
+          trailing: AppIcon(AppIcons.chevronRight, color: s.textSecondary),
           onTap: () async {
             final info = await _info;
             if (!context.mounted) return;

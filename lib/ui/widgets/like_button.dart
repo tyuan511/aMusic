@@ -7,6 +7,7 @@ import '../../router.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../login/login_dialog.dart';
+import 'app_icon.dart';
 import 'island_toast.dart';
 import 'kit.dart';
 
@@ -108,13 +109,12 @@ class _LikeButtonState extends State<LikeButton>
                     switchInCurve: AppMotion.pop,
                     transitionBuilder: (child, animation) =>
                         ScaleTransition(scale: animation, child: child),
-                    child: Icon(
-                      isLiked
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
+                    child: AppIcon(
+                      AppIcons.favorite,
                       key: ValueKey(isLiked),
                       size: size,
                       color: isLiked ? _heart : context.surfaces.textTertiary,
+                      filled: isLiked,
                     ),
                   ),
                 ],

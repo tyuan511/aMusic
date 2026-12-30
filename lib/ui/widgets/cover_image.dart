@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/format.dart';
 import '../../data/net_image.dart';
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 import 'kit.dart';
 
 /// Cover art.
@@ -168,8 +169,8 @@ class _NotePlaceholder extends StatelessWidget {
             final iconSize = side.isFinite
                 ? (side * 0.36).clamp(14.0, 48.0)
                 : 20.0;
-            return Icon(
-              Icons.music_note_rounded,
+            return AppIcon(
+              AppIcons.musicNote,
               size: iconSize,
               color: s.textTertiary.withValues(alpha: 0.6),
             );

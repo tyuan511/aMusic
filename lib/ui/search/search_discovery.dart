@@ -5,6 +5,7 @@ import '../../router.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 
 /// Idle state of the search page: history chips and the hot list.
@@ -154,8 +155,8 @@ class HistoryChip extends StatelessWidget {
                 hoverScale: 1.15,
                 child: Padding(
                   padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.close_rounded,
+                  child: AppIcon(
+                    AppIcons.close,
                     size: 14,
                     color: s.textTertiary,
                   ),
@@ -206,7 +207,7 @@ class HotWordRow extends StatelessWidget {
         ),
       ),
       trailing: top
-          ? Icon(Icons.local_fire_department_rounded, size: 18, color: s.lime)
+          ? AppIcon(AppIcons.fire, size: 18, color: s.lime)
           : null,
     );
   }
@@ -232,14 +233,14 @@ class SuggestionsPanel extends StatelessWidget {
       MediaRow(
         key: const ValueKey('suggest-query'),
         title: '搜索 “$query”',
-        leading: const _SuggestIcon(icon: Icons.search_rounded, accent: true),
+        leading: const _SuggestIcon(icon: AppIcons.search, accent: true),
         onTap: () => onSearch(query),
       ),
       for (final keyword in suggestions.keywords)
         if (keyword != query)
           MediaRow(
             title: keyword,
-            leading: const _SuggestIcon(icon: Icons.search_rounded),
+            leading: const _SuggestIcon(icon: AppIcons.search),
             onTap: () => onSearch(keyword),
           ),
       for (final song in suggestions.songs.take(4))
@@ -295,7 +296,7 @@ class SuggestionsPanel extends StatelessWidget {
 class _SuggestIcon extends StatelessWidget {
   const _SuggestIcon({required this.icon, this.accent = false});
 
-  final IconData icon;
+  final AppIconData icon;
   final bool accent;
 
   @override
@@ -308,7 +309,7 @@ class _SuggestIcon extends StatelessWidget {
         color: accent ? s.lime : s.chip,
         shape: BoxShape.circle,
       ),
-      child: Icon(icon, size: 20, color: accent ? s.onLime : s.textSecondary),
+      child: AppIcon(icon, size: 20, color: accent ? s.onLime : s.textSecondary),
     );
   }
 }

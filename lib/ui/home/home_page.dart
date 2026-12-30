@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/sheets.dart';
 import '../login/login_dialog.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
@@ -190,8 +191,8 @@ class _HomeHeader extends StatelessWidget {
                     child: profile?.avatarUrl == null
                         ? CircleAvatar(
                             backgroundColor: s.chip,
-                            child: Icon(
-                              Icons.person_rounded,
+                            child: AppIcon(
+                              AppIcons.person,
                               color: s.textSecondary,
                             ),
                           )
@@ -209,13 +210,13 @@ class _HomeHeader extends StatelessWidget {
           ),
           const Spacer(),
           RoundIconButton(
-            icon: Icons.search_rounded,
+            icon: AppIcons.search,
             tooltip: '搜索',
             onPressed: () => openSearch(context),
           ),
           const SizedBox(width: 10),
           RoundIconButton(
-            icon: Icons.favorite_border_rounded,
+            icon: AppIcons.favorite,
             tooltip: '我喜欢的音乐',
             onPressed: () => _openLiked(context),
           ),

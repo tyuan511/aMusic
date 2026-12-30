@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 
 /// Big pill search field; a lime ring and glow animate in while focused.
@@ -87,9 +88,9 @@ class _SearchFieldState extends State<SearchField> {
             scale: _focused ? 1.1 : 1,
             duration: AppMotion.standard,
             curve: AppMotion.pop,
-            child: Icon(
-              Icons.search_rounded,
-              size: 24,
+            child: AppIcon(
+              AppIcons.search,
+              size: 22,
               color: _focused ? s.lime : s.textSecondary,
             ),
           ),
@@ -128,7 +129,7 @@ class _SearchFieldState extends State<SearchField> {
                   ? const SizedBox(key: ValueKey('empty'), width: 40)
                   : RoundIconButton(
                       key: const ValueKey('clear'),
-                      icon: Icons.close_rounded,
+                      icon: AppIcons.close,
                       tooltip: '清除',
                       size: 40,
                       onPressed: widget.onClear,

@@ -10,6 +10,7 @@ import '../browse_widgets/buttons.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/playback.dart';
 import '../browse_widgets/playlist_row.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/song_tile.dart';
@@ -34,10 +35,11 @@ class LikedCover extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(AppMetrics.radiusSm + 2),
       ),
-      child: Icon(
-        Icons.favorite_rounded,
+      child: AppIcon(
+        AppIcons.favorite,
         color: Colors.white,
         size: size * 0.42,
+        filled: true,
       ),
     );
   }
@@ -158,10 +160,10 @@ class _LocalMusicRow extends StatelessWidget {
     return ValueListenableBuilder<List<Song>>(
       valueListenable: app.localLibrary.songs,
       builder: (context, songs, _) => MediaRow(
-        leading: _ShortcutIcon(icon: Icons.folder_open_rounded, color: s.peach),
+        leading: _ShortcutIcon(icon: AppIcons.folderOpen, color: s.peach),
         title: '本地音乐',
         subtitle: songs.isEmpty ? '扫描设备中的音乐' : '${songs.length} 首本地歌曲',
-        trailing: Icon(Icons.chevron_right_rounded, color: s.textTertiary),
+        trailing: AppIcon(AppIcons.chevronRight, color: s.textTertiary),
         onTap: () => openLocalMusic(context),
       ),
     );
@@ -177,10 +179,10 @@ class _RecentMusicRow extends StatelessWidget {
     return ValueListenableBuilder<List<Song>>(
       valueListenable: app.recent.tracks,
       builder: (context, tracks, _) => MediaRow(
-        leading: _ShortcutIcon(icon: Icons.history_rounded, color: s.lavender),
+        leading: _ShortcutIcon(icon: AppIcons.history, color: s.lavender),
         title: '最近播放',
         subtitle: tracks.isEmpty ? '暂无记录' : '${tracks.length} 首',
-        trailing: Icon(Icons.chevron_right_rounded, color: s.textTertiary),
+        trailing: AppIcon(AppIcons.chevronRight, color: s.textTertiary),
         onTap: () => openHistory(context),
       ),
     );
@@ -190,7 +192,7 @@ class _RecentMusicRow extends StatelessWidget {
 class _ShortcutIcon extends StatelessWidget {
   const _ShortcutIcon({required this.icon, required this.color});
 
-  final IconData icon;
+  final AppIconData icon;
   final Color color;
 
   @override
@@ -201,7 +203,7 @@ class _ShortcutIcon extends StatelessWidget {
       color: color.withValues(alpha: 0.16),
       borderRadius: BorderRadius.circular(AppMetrics.radiusSm + 2),
     ),
-    child: Icon(icon, color: color, size: 26),
+    child: AppIcon(icon, color: color, size: 26),
   );
 }
 
@@ -236,12 +238,12 @@ class PlaylistGroupView extends StatelessWidget {
               color: s.lime,
               borderRadius: BorderRadius.circular(AppMetrics.radiusSm + 2),
             ),
-            child: Icon(Icons.add_rounded, color: s.onLime, size: 28),
+            child: AppIcon(AppIcons.add, color: s.onLime, size: 28),
           ),
           onTap: onCreate,
         ),
       if (playlists.isEmpty)
-        EmptyView(message: emptyMessage, icon: Icons.queue_music_rounded),
+        EmptyView(message: emptyMessage, icon: AppIcons.queueMusic),
       for (final playlist in playlists)
         PlaylistRow(playlist: playlist, onLongPress: () => onManage(playlist)),
     ];
@@ -268,7 +270,7 @@ class LikedSongsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final playlist = liked;
     if (playlist == null) {
-      return const EmptyView(message: '还没有喜欢的歌曲', icon: Icons.favorite_border);
+      return const EmptyView(message: '还没有喜欢的歌曲', icon: AppIcons.favorite);
     }
     return AsyncView<Playlist>(
       key: ValueKey('liked-${playlist.id}'),
@@ -277,7 +279,7 @@ class LikedSongsView extends StatelessWidget {
       emptyWhen: (detail) => detail.tracks.isEmpty,
       emptyView: const EmptyView(
         message: '还没有喜欢的歌曲',
-        icon: Icons.favorite_border,
+        icon: AppIcons.favorite,
       ),
       builder: (context, detail) => SongListView(
         songs: detail.tracks,
@@ -329,7 +331,7 @@ class SongListView extends StatelessWidget {
                   children: [
                     LimePillButton(
                       label: '播放全部',
-                      icon: Icons.play_arrow_rounded,
+                      icon: AppIcons.play,
                       onPressed: () => playCollection(
                         context,
                         songs,

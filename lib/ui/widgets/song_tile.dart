@@ -7,6 +7,7 @@ import '../../router.dart';
 import '../../services/app.dart';
 import '../../services/local_library_service.dart';
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 import 'cover_image.dart';
 import 'kit.dart';
 import 'like_button.dart';
@@ -250,8 +251,8 @@ class _MoreButton extends StatelessWidget {
         semanticLabel: '更多操作',
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Icon(
-            Icons.more_horiz_rounded,
+          child: AppIcon(
+            AppIcons.moreHoriz,
             size: 20,
             color: context.surfaces.textTertiary,
           ),
@@ -294,11 +295,12 @@ class _Leading extends StatelessWidget {
         ),
       );
     } else if (hovering && song.playable) {
-      overlay = Icon(
-        Icons.play_arrow_rounded,
+      overlay = AppIcon(
+        AppIcons.play,
         key: const ValueKey('hover'),
-        size: 22,
+        size: 18,
         color: numbered ? context.colors.onSurface : Colors.white,
+        filled: true,
       );
     } else {
       overlay = const SizedBox.shrink(key: ValueKey('none'));

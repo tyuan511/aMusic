@@ -5,6 +5,7 @@ import '../../models/song.dart';
 import '../../services/app.dart';
 import '../../services/player_service.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
 import '../widgets/playing_indicator.dart';
@@ -135,7 +136,7 @@ class _Header extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
           RoundIconButton(
-            icon: Icons.delete_sweep_outlined,
+            icon: AppIcons.deleteSweep,
             tooltip: '清空队列',
             size: 40,
             color: s.chip.withValues(alpha: 0.7),
@@ -215,7 +216,7 @@ class _RemoveBackground extends StatelessWidget {
         color: context.colors.error.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
       ),
-      child: Icon(Icons.remove_circle_outline, color: context.colors.error),
+      child: AppIcon(AppIcons.removeCircle, color: context.colors.error),
     );
   }
 }
@@ -327,8 +328,8 @@ class _QueueRow extends StatelessWidget {
                   cursor: SystemMouseCursors.grab,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-                    child: Icon(
-                      Icons.drag_handle_rounded,
+                    child: AppIcon(
+                      AppIcons.dragHandle,
                       size: 20,
                       color: s.textTertiary,
                     ),
@@ -352,8 +353,8 @@ class _EmptyQueue extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.queue_music_rounded,
+          AppIcon(
+            AppIcons.queueMusic,
             size: 40,
             color: context.surfaces.textTertiary,
           ),

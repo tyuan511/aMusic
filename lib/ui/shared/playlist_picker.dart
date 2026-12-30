@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
 import '../library/create_playlist_dialog.dart';
 import '../login/login_dialog.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
@@ -191,7 +192,7 @@ class _PickerSheetState extends State<_PickerSheet> {
             color: context.surfaces.lime,
             borderRadius: BorderRadius.circular(AppMetrics.radiusSm + 2),
           ),
-          child: Icon(Icons.add_rounded, color: context.surfaces.onLime),
+          child: AppIcon(AppIcons.add, color: context.surfaces.onLime),
         ),
         onTap: () => setState(() => _creating = true),
       ),

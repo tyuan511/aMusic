@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/config.dart';
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 
 /// Semantic tone of an [IslandToast].
 enum IslandToastTone { info, success, warning, error }
@@ -474,9 +475,10 @@ class _ToneLeading extends StatelessWidget {
           color: const Color(0xFF34D399).withValues(alpha: 0.18),
           shape: BoxShape.circle,
         ),
-        child: const Icon(
-          Icons.check_rounded,
+        child: const AppIcon(
+          AppIcons.check,
           size: 13,
+          strokeWidth: 2.2,
           color: Color(0xFF34D399),
         ),
       ),
@@ -488,9 +490,10 @@ class _ToneLeading extends StatelessWidget {
           color: const Color(0xFFFBBF24).withValues(alpha: 0.18),
           shape: BoxShape.circle,
         ),
-        child: const Icon(
-          Icons.info_outline_rounded,
+        child: const AppIcon(
+          AppIcons.infoOutline,
           size: 13,
+          strokeWidth: 2.0,
           color: Color(0xFFFBBF24),
         ),
       ),
@@ -502,9 +505,10 @@ class _ToneLeading extends StatelessWidget {
           color: const Color(0xFFFF6B6B).withValues(alpha: 0.18),
           shape: BoxShape.circle,
         ),
-        child: const Icon(
-          Icons.error_outline_rounded,
+        child: const AppIcon(
+          AppIcons.errorOutline,
           size: 13,
+          strokeWidth: 2.0,
           color: Color(0xFFFF6B6B),
         ),
       ),

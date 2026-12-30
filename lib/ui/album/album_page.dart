@@ -18,6 +18,7 @@ import '../browse_widgets/sheets.dart';
 import '../browse_widgets/track_collection_view.dart';
 import '../shared/comments_view.dart';
 import '../shared/playlist_picker.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 
 /// 专辑详情: cover hero with artist links, release info, description and the
@@ -95,12 +96,12 @@ class _AlbumPageState extends State<AlbumPage> {
         actions: [
           if (tracks.isNotEmpty)
             SheetAction(
-              icon: Icons.library_add_rounded,
+              icon: AppIcons.libraryAdd,
               label: '全部收藏到歌单',
               onSelected: () => showAddToPlaylist(context, tracks),
             ),
           SheetAction(
-            icon: Icons.link_rounded,
+            icon: AppIcons.link,
             label: '复制专辑链接',
             onSelected: () {
               unawaited(
@@ -141,7 +142,7 @@ class _AlbumPageState extends State<AlbumPage> {
       emptyMessage: '这张专辑还没有歌曲',
       barActions: [
         RoundIconButton(
-          icon: Icons.more_horiz_rounded,
+          icon: AppIcons.moreHoriz,
           tooltip: '更多',
           size: 42,
           onPressed: _more,
@@ -163,18 +164,18 @@ class _AlbumPageState extends State<AlbumPage> {
         actions: DetailActions(
           primary: LimePillButton(
             label: '播放全部',
-            icon: Icons.play_arrow_rounded,
+            icon: AppIcons.play,
             loading: _detail == null && _error == null,
             onPressed: hasTracks ? _play : null,
           ),
           secondary: [
             RoundIconButton(
-              icon: Icons.shuffle_rounded,
+              icon: AppIcons.shuffle,
               tooltip: '随机播放',
               onPressed: hasTracks ? () => _play(shuffle: true) : null,
             ),
             RoundIconButton(
-              icon: Icons.chat_bubble_outline_rounded,
+              icon: AppIcons.chatBubble,
               tooltip: '评论',
               onPressed: () => showComments(
                 context,

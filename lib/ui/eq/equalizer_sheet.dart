@@ -9,6 +9,7 @@ import '../../audio/eq/eq_service.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 
 enum SoundTab { effects, equalizer }
@@ -146,7 +147,7 @@ class _Header extends StatelessWidget {
             ),
             IconButton(
               tooltip: '关闭',
-              icon: const Icon(Icons.close_rounded),
+              icon: const AppIcon(AppIcons.close),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ],
@@ -357,8 +358,8 @@ class _EffectCard extends StatelessWidget {
                 AnimatedOpacity(
                   duration: AppMotion.quick,
                   opacity: selected ? 1 : 0,
-                  child: Icon(
-                    Icons.check_circle_rounded,
+                  child: AppIcon(
+                    AppIcons.checkCircle,
                     size: 20,
                     color: s.lime,
                   ),
@@ -829,7 +830,7 @@ class _PresetSection extends StatelessWidget {
               ),
             PillChip(
               label: '保存当前',
-              icon: Icons.add_rounded,
+              icon: AppIcons.add,
               dense: true,
               selected: false,
               onTap: () => _save(context),

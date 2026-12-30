@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 
 /// Shared motion and colour primitives for the redesigned surfaces.
 ///
@@ -266,15 +267,17 @@ class GradientPlayButton extends StatelessWidget {
   const GradientPlayButton({
     super.key,
     this.size = 40,
-    this.icon = Icons.play_arrow_rounded,
+    this.icon = AppIcons.play,
     this.colors,
+    this.filled = true,
   });
 
   final double size;
-  final IconData icon;
+  final AppIconData icon;
 
   /// Optional two-stop fill; defaults to the flat lime accent.
   final List<Color>? colors;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -298,10 +301,11 @@ class GradientPlayButton extends StatelessWidget {
           ),
         ],
       ),
-      child: Icon(
+      child: AppIcon(
         icon,
         color: colors == null ? s.onLime : Colors.white,
-        size: size * 0.55,
+        size: size * 0.46,
+        filled: filled,
       ),
     );
   }

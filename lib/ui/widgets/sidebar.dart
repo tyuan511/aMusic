@@ -3,42 +3,43 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../core/config.dart';
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 import 'kit.dart';
 
 class NavDestination {
   const NavDestination(this.label, this.icon, this.selectedIcon, this.location);
 
   final String label;
-  final IconData icon;
-  final IconData selectedIcon;
+  final AppIconData icon;
+  final AppIconData selectedIcon;
   final String location;
 }
 
 /// Shell destinations, in branch order (must match `shellDestinations`).
 const List<NavDestination> navDestinations = [
-  NavDestination('首页', Icons.home_outlined, Icons.home_rounded, '/home'),
+  NavDestination('首页', AppIcons.homeOutline, AppIcons.home, '/home'),
   NavDestination(
     '排行榜',
-    Icons.leaderboard_outlined,
-    Icons.leaderboard_rounded,
+    AppIcons.leaderboardOutline,
+    AppIcons.leaderboard,
     '/charts',
   ),
   NavDestination(
     '搜索',
-    Icons.search_rounded,
-    Icons.manage_search_rounded,
+    AppIcons.search,
+    AppIcons.searchManage,
     '/search',
   ),
   NavDestination(
     '我的音乐',
-    Icons.library_music_outlined,
-    Icons.library_music_rounded,
+    AppIcons.libraryMusicOutline,
+    AppIcons.libraryMusic,
     '/library',
   ),
   NavDestination(
     '设置',
-    Icons.settings_outlined,
-    Icons.settings_rounded,
+    AppIcons.settingsOutline,
+    AppIcons.settings,
     '/settings',
   ),
 ];
@@ -243,12 +244,13 @@ class _NavItemState extends State<_NavItem> {
             child: TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: foreground),
               duration: AppMotion.standard,
-              builder: (context, color, _) => Icon(
+              builder: (context, color, _) => AppIcon(
                 selected
                     ? widget.destination.selectedIcon
                     : widget.destination.icon,
                 size: 22,
                 color: color,
+                strokeWidth: selected ? 2.1 : 1.65,
               ),
             ),
           ),

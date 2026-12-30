@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/lyric.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import 'lyric_share.dart';
 import 'lyric_source.dart';
@@ -24,7 +25,7 @@ class LyricsPanel extends StatelessWidget {
         if (songId == null) {
           child = const _LyricMessage(
             key: ValueKey('none'),
-            icon: Icons.music_note_rounded,
+            icon: AppIcons.musicNote,
             text: '选首歌开始吧',
           );
         } else if (lyric == null) {
@@ -32,13 +33,11 @@ class LyricsPanel extends StatelessWidget {
         } else if (lyric.isEmpty) {
           child = _LyricMessage(
             key: ValueKey('empty-$songId'),
-            icon: lyric.pureMusic
-                ? Icons.graphic_eq_rounded
-                : Icons.lyrics_outlined,
+            icon: lyric.pureMusic ? AppIcons.graphicEq : AppIcons.lyrics,
             text: lyric.pureMusic ? '纯音乐，请欣赏' : '这首歌暂时没有歌词',
             action: PillChip(
               label: '导入歌词',
-              icon: Icons.file_open_outlined,
+              icon: AppIcons.fileOpen,
               selected: false,
               dense: true,
               onTap: () {
@@ -169,7 +168,7 @@ class _LyricMessage extends StatelessWidget {
     this.action,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String text;
   final Widget? action;
 
@@ -179,7 +178,11 @@ class _LyricMessage extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 40, color: context.playerInk.withValues(alpha: 0.4)),
+          AppIcon(
+            icon,
+            size: 40,
+            color: context.playerInk.withValues(alpha: 0.4),
+          ),
           const SizedBox(height: 12),
           Text(
             text,

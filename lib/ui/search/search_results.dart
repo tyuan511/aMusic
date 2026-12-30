@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/paged.dart';
 import '../browse_widgets/playback.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/song_tile.dart';
@@ -48,7 +49,7 @@ class SearchResultsList extends StatelessWidget {
         if (controller.items.isEmpty) {
           return EmptyView(
             message: '没有找到相关${tab.label}',
-            icon: Icons.search_off_rounded,
+            icon: AppIcons.searchOff,
           );
         }
         return LoadMoreListener(

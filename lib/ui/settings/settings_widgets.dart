@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
 
@@ -15,7 +16,7 @@ class SettingsGroup extends StatelessWidget {
   });
 
   final String title;
-  final IconData? icon;
+  final AppIconData? icon;
   final List<Widget> children;
 
   /// Entrance stagger slot.
@@ -36,7 +37,7 @@ class SettingsGroup extends StatelessWidget {
               child: Row(
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 16, color: s.lime),
+                    AppIcon(icon!, size: 16, color: s.lime),
                     const SizedBox(width: 8),
                   ],
                   Text(
@@ -199,7 +200,7 @@ class ChoiceButton<T> extends StatelessWidget {
             leadingIcon: AnimatedOpacity(
               duration: AppMotion.quick,
               opacity: option == value ? 1 : 0,
-              child: Icon(Icons.check_rounded, size: 18, color: s.lime),
+              child: AppIcon(AppIcons.check, size: 18, color: s.lime),
             ),
             child: Text(labelOf(option)),
           ),
@@ -227,7 +228,7 @@ class ChoiceButton<T> extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(Icons.unfold_more_rounded, size: 16, color: s.textSecondary),
+              AppIcon(AppIcons.unfoldMore, size: 16, color: s.textSecondary),
             ],
           ),
         ),

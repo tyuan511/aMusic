@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/errors.dart';
 import '../../theme/app_theme.dart';
+import 'app_icon.dart';
 import '../browse_widgets/layout.dart';
 import 'kit.dart';
 
@@ -146,8 +147,8 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.wifi_tethering_error_rounded,
+            AppIcon(
+              AppIcons.wifiError,
               size: compact ? 32 : 44,
               color: context.surfaces.textTertiary,
             ),
@@ -162,7 +163,7 @@ class ErrorView extends StatelessWidget {
             if (onRetry != null) ...[
               const SizedBox(height: 16),
               FilledButton.icon(
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const AppIcon(AppIcons.refresh, size: 18),
                 label: const Text('重试'),
                 onPressed: onRetry,
               ),
@@ -178,11 +179,11 @@ class EmptyView extends StatelessWidget {
   const EmptyView({
     super.key,
     this.message = '这里什么都没有',
-    this.icon = Icons.inbox_rounded,
+    this.icon = AppIcons.inbox,
   });
 
   final String message;
-  final IconData icon;
+  final AppIconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +193,7 @@ class EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 44, color: context.surfaces.textTertiary),
+            AppIcon(icon, size: 44, color: context.surfaces.textTertiary),
             const SizedBox(height: 12),
             Text(
               message,

@@ -15,6 +15,7 @@ import '../browse_widgets/future_section.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/playback.dart';
 import '../browse_widgets/sheets.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import 'artist_sections.dart';
 
@@ -204,12 +205,12 @@ class _ArtistPageState extends State<ArtistPage> {
                     actions: DetailActions(
                       primary: LimePillButton(
                         label: '播放热门',
-                        icon: Icons.play_arrow_rounded,
+                        icon: AppIcons.play,
                         onPressed: _playTop,
                       ),
                       secondary: [
                         RoundIconButton(
-                          icon: Icons.shuffle_rounded,
+                          icon: AppIcons.shuffle,
                           tooltip: '随机播放',
                           onPressed: () => _playTop(shuffle: true),
                         ),

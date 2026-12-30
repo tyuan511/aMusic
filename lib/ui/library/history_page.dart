@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/buttons.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/playback.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import 'library_views.dart';
@@ -74,7 +75,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ValueListenableBuilder<List<Song>>(
                   valueListenable: app.recent.tracks,
                   builder: (context, tracks, _) => RoundIconButton(
-                    icon: Icons.delete_sweep_outlined,
+                    icon: AppIcons.deleteSweep,
                     tooltip: '清空本机记录',
                     onPressed: tracks.isEmpty ? null : app.recent.clear,
                   ),
@@ -107,7 +108,7 @@ class _HistoryPageState extends State<HistoryPage> {
                         ),
                         child: LimePillButton(
                           label: '播放全部',
-                          icon: Icons.play_arrow_rounded,
+                          icon: AppIcons.play,
                           onPressed: () =>
                               playCollection(context, songs, title: _title),
                         ),
@@ -137,7 +138,7 @@ class _HistoryPageState extends State<HistoryPage> {
         builder: (context, tracks, _) => tracks.isEmpty
             ? const EmptyView(
                 message: '这台设备上还没有播放记录',
-                icon: Icons.history_rounded,
+                icon: AppIcons.history,
               )
             : SongListView(songs: tracks, title: '最近播放', showHeader: false),
       );
@@ -153,7 +154,7 @@ class _HistoryPageState extends State<HistoryPage> {
       emptyWhen: (records) => records.isEmpty,
       emptyView: EmptyView(
         message: week ? '本周还没有听歌记录' : '还没有听歌记录',
-        icon: Icons.history_rounded,
+        icon: AppIcons.history,
       ),
       builder: (context, records) => SongListView(
         songs: [for (final record in records) record.song],

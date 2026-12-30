@@ -15,6 +15,7 @@ import '../browse_widgets/sheets.dart';
 import '../player/player_sheets.dart';
 import '../shared/comments_view.dart';
 import '../shared/playlist_picker.dart';
+import 'app_icon.dart';
 import 'cover_image.dart';
 import 'island_toast.dart';
 import 'like_button.dart';
@@ -45,7 +46,7 @@ Future<void> showSongMenu(
 
   final actions = <SheetAction>[
     SheetAction(
-      icon: Icons.playlist_play_rounded,
+      icon: AppIcons.playlistPlay,
       label: '下一首播放',
       onSelected: () {
         unawaited(app.player.playNext(song));
@@ -53,7 +54,7 @@ Future<void> showSongMenu(
       },
     ),
     SheetAction(
-      icon: Icons.queue_music_rounded,
+      icon: AppIcons.queueMusic,
       label: '加入播放队列',
       onSelected: () {
         unawaited(app.player.addToQueue(song));
@@ -62,12 +63,12 @@ Future<void> showSongMenu(
     ),
     if (cloud) ...[
       SheetAction(
-        icon: Icons.library_add_rounded,
+        icon: AppIcons.libraryAdd,
         label: '收藏到歌单',
         onSelected: () => showAddToPlaylist(pageContext, [song]),
       ),
       SheetAction(
-        icon: Icons.chat_bubble_outline_rounded,
+        icon: AppIcons.chatBubble,
         label: '评论',
         onSelected: () => showComments(
           pageContext,
@@ -77,7 +78,7 @@ Future<void> showSongMenu(
     ],
     if (speed)
       SheetAction(
-        icon: Icons.speed_rounded,
+        icon: AppIcons.speed,
         label: (app.player.speed.value - 1).abs() < 0.01
             ? '播放速度'
             : '播放速度：${speedLabel(app.player.speed.value)}',
@@ -85,25 +86,25 @@ Future<void> showSongMenu(
       ),
     if (sleepTimer)
       SheetAction(
-        icon: Icons.bedtime_outlined,
+        icon: AppIcons.bedtime,
         label: '定时关闭',
         onSelected: () => showSleepTimerSheet(pageContext),
       ),
     if (song.artists.any((artist) => artist.id > 0))
       SheetAction(
-        icon: Icons.person_outline_rounded,
+        icon: AppIcons.person,
         label: song.artists.length > 1 ? '查看歌手' : '歌手：${song.artistText}',
         onSelected: () => _openArtists(pageContext, song),
       ),
     if (song.album.id > 0)
       SheetAction(
-        icon: Icons.album_outlined,
+        icon: AppIcons.album,
         label: '专辑：${song.album.name}',
         onSelected: () =>
             openAlbum(pageContext, song.album.id, preview: song.album),
       ),
     SheetAction(
-      icon: Icons.content_copy_rounded,
+      icon: AppIcons.copy,
       label: '复制歌名',
       onSelected: () {
         unawaited(
@@ -116,7 +117,7 @@ Future<void> showSongMenu(
     ),
     if (cloud)
       SheetAction(
-        icon: Icons.link_rounded,
+        icon: AppIcons.link,
         label: '复制链接',
         onSelected: () {
           unawaited(Clipboard.setData(ClipboardData(text: songLink(song.id))));
@@ -125,7 +126,7 @@ Future<void> showSongMenu(
       ),
     if (canRemove)
       SheetAction(
-        icon: Icons.delete_outline_rounded,
+        icon: AppIcons.delete,
         label: '从歌单删除',
         destructive: true,
         onSelected: () => _remove(pageContext, song, removeFrom, onRemoved),
@@ -155,7 +156,7 @@ Future<void> _openArtists(BuildContext context, Song song) async {
     actions: [
       for (final artist in artists)
         SheetAction(
-          icon: Icons.person_rounded,
+          icon: AppIcons.person,
           label: artist.name,
           onSelected: () => openArtist(context, artist.id, preview: artist),
         ),

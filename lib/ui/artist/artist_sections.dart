@@ -10,6 +10,7 @@ import '../browse_widgets/future_section.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/media_cards.dart';
 import '../browse_widgets/playback.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import '../widgets/song_tile.dart';
@@ -169,7 +170,7 @@ class ArtistAlbumsTab extends StatelessWidget {
             if (list.isEmpty)
               EmptyView(
                 message: singles ? '暂无单曲或 EP' : '暂无专辑',
-                icon: Icons.album_outlined,
+                icon: AppIcons.album,
               )
             else
               Padding(
@@ -209,7 +210,7 @@ class ArtistAboutTab extends StatelessWidget {
       future: description,
       onRetry: onRetry,
       hideWhen: (desc) => desc.isEmpty && identities.isEmpty,
-      empty: const EmptyView(message: '暂无简介', icon: Icons.notes_rounded),
+      empty: const EmptyView(message: '暂无简介', icon: AppIcons.notes),
       builder: (context, desc) {
         final cards = <Widget>[
           if (identities.isNotEmpty)

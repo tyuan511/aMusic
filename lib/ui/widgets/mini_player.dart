@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../player/player_panel_controller.dart';
 import '../player/player_transition.dart';
 import '../player/player_sheets.dart';
+import 'app_icon.dart';
 import 'cover_image.dart';
 import 'kit.dart';
 import 'like_button.dart';
@@ -172,7 +173,7 @@ class _CompactBarState extends State<_CompactBar>
                       const SizedBox(width: 4),
                       _PlayButton(size: 40, color: s.lime),
                       RoundIconButton(
-                        icon: Icons.skip_next_rounded,
+                        icon: AppIcons.skipNext,
                         tooltip: '下一首',
                         size: 40,
                         color: Colors.transparent,
@@ -280,7 +281,7 @@ class _WideCenter extends StatelessWidget {
               children: [
                 if (radio == RadioKind.fm)
                   RoundIconButton(
-                    icon: Icons.thumb_down_alt_outlined,
+                    icon: AppIcons.thumbDown,
                     tooltip: '不喜欢',
                     size: 34,
                     color: Colors.transparent,
@@ -288,7 +289,7 @@ class _WideCenter extends StatelessWidget {
                   )
                 else
                   RoundIconButton(
-                    icon: Icons.shuffle_rounded,
+                    icon: AppIcons.shuffle,
                     tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
                     size: 34,
                     color: Colors.transparent,
@@ -297,7 +298,7 @@ class _WideCenter extends StatelessWidget {
                   ),
                 const SizedBox(width: 6),
                 RoundIconButton(
-                  icon: Icons.skip_previous_rounded,
+                  icon: AppIcons.skipPrevious,
                   tooltip: '上一首',
                   size: 38,
                   color: Colors.transparent,
@@ -307,7 +308,7 @@ class _WideCenter extends StatelessWidget {
                 _PlayButton(size: 42, color: s.lime),
                 const SizedBox(width: 8),
                 RoundIconButton(
-                  icon: Icons.skip_next_rounded,
+                  icon: AppIcons.skipNext,
                   tooltip: '下一首',
                   size: 38,
                   color: Colors.transparent,
@@ -316,8 +317,8 @@ class _WideCenter extends StatelessWidget {
                 const SizedBox(width: 6),
                 RoundIconButton(
                   icon: queue.repeat == LoopMode.one
-                      ? Icons.repeat_one_rounded
-                      : Icons.repeat_rounded,
+                      ? AppIcons.repeatOne
+                      : AppIcons.repeat,
                   tooltip: '循环：${queue.repeat.label}',
                   size: 34,
                   color: Colors.transparent,
@@ -404,7 +405,7 @@ class _WideTrailing extends StatelessWidget {
           const SizedBox(width: 4),
           if (song.id > 0) LikeButton(songId: song.id, size: 20),
           RoundIconButton(
-            icon: Icons.queue_music_rounded,
+            icon: AppIcons.queueMusic,
             tooltip: '播放队列 (Q)',
             size: 36,
             color: Colors.transparent,
@@ -414,10 +415,10 @@ class _WideTrailing extends StatelessWidget {
             valueListenable: player.volume,
             builder: (context, volume, _) => RoundIconButton(
               icon: volume == 0
-                  ? Icons.volume_off_rounded
+                  ? AppIcons.volumeOff
                   : volume < 0.5
-                  ? Icons.volume_down_rounded
-                  : Icons.volume_up_rounded,
+                  ? AppIcons.volumeDown
+                  : AppIcons.volumeUp,
               tooltip: volume == 0 ? '取消静音 (M)' : '静音 (M)',
               size: 36,
               color: Colors.transparent,
@@ -742,7 +743,7 @@ class _EmptyBar extends StatelessWidget {
               color: s.chip,
               borderRadius: BorderRadius.circular(AppMetrics.radiusLg - 11),
             ),
-            child: Icon(Icons.music_note_rounded, color: s.textTertiary),
+            child: AppIcon(AppIcons.musicNote, color: s.textTertiary),
           ),
           const SizedBox(width: 12),
           Text(

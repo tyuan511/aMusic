@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/errors.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 
 /// Marks [future]'s error as handled (a section that is never shown must not
@@ -110,7 +111,7 @@ class SectionError extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.cloud_off_rounded, size: 20, color: s.textTertiary),
+            AppIcon(AppIcons.cloudOff, size: 20, color: s.textTertiary),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

@@ -11,6 +11,7 @@ import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
 import '../login/login_dialog.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
@@ -348,7 +349,7 @@ class _CommentsViewState extends State<CommentsView> {
     if (feed.items.isEmpty) {
       if (feed.error != null) {
         return _Message(
-          icon: Icons.cloud_off_rounded,
+          icon: AppIcons.cloudOff,
           text: describeError(feed.error!),
           action: '重试',
           onAction: () => _load(tab, refresh: true),
@@ -356,7 +357,7 @@ class _CommentsViewState extends State<CommentsView> {
       }
       if (feed.loading || !feed.started) return const _CommentSkeletons();
       return const _Message(
-        icon: Icons.chat_bubble_outline_rounded,
+        icon: AppIcons.chatBubble,
         text: '还没有评论，来抢沙发吧',
       );
     }
@@ -514,7 +515,7 @@ class _CommentRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.reply_rounded),
+              leading: const AppIcon(AppIcons.reply, size: 22),
               title: const Text('回复'),
               onTap: () {
                 Navigator.pop(sheet);
@@ -522,7 +523,7 @@ class _CommentRow extends StatelessWidget {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.copy_rounded),
+              leading: const AppIcon(AppIcons.copy, size: 22),
               title: const Text('复制'),
               onTap: () {
                 Navigator.pop(sheet);
@@ -658,12 +659,11 @@ class _LikeButtonState extends State<_LikeButton>
                 ),
                 child: AnimatedSwitcher(
                   duration: AppMotion.quick,
-                  child: Icon(
-                    widget.liked
-                        ? Icons.thumb_up_alt_rounded
-                        : Icons.thumb_up_alt_outlined,
+                  child: AppIcon(
+                    AppIcons.thumbUp,
                     key: ValueKey(widget.liked),
                     size: 17,
+                    filled: widget.liked,
                     color: color,
                   ),
                 ),
@@ -758,7 +758,7 @@ class _Composer extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 6, left: 4),
                     child: Row(
                       children: [
-                        Icon(Icons.reply_rounded, size: 14, color: s.lime),
+                        AppIcon(AppIcons.reply, size: 14, color: s.lime),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -772,8 +772,8 @@ class _Composer extends StatelessWidget {
                           message: '取消回复',
                           child: Pressable(
                             onTap: onCancelReply,
-                            child: Icon(
-                              Icons.close_rounded,
+                            child: AppIcon(
+                              AppIcons.close,
                               size: 16,
                               color: s.textTertiary,
                             ),
@@ -831,7 +831,7 @@ class _Composer extends StatelessWidget {
                     duration: AppMotion.quick,
                     curve: AppMotion.pop,
                     child: RoundIconButton(
-                      icon: Icons.send_rounded,
+                      icon: AppIcons.send,
                       tooltip: '发送',
                       size: 44,
                       color: ready ? s.lime : s.chip,
@@ -901,7 +901,7 @@ class _Message extends StatelessWidget {
     this.onAction,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String text;
   final String? action;
   final VoidCallback? onAction;
@@ -915,7 +915,7 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 36, color: s.textTertiary),
+            AppIcon(icon, size: 36, color: s.textTertiary),
             const SizedBox(height: 10),
             Text(
               text,

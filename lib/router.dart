@@ -21,6 +21,7 @@ import 'ui/search/search_page.dart';
 import 'ui/settings/settings_page.dart';
 import 'ui/shell.dart';
 import 'ui/splash/splash_page.dart';
+import 'ui/widgets/app_icon.dart';
 import 'ui/widgets/kit.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -291,8 +292,8 @@ class _NotFoundPage extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.explore_off_rounded,
+                    AppIcon(
+                      AppIcons.exploreOff,
                       size: 56,
                       color: context.surfaces.textTertiary,
                     ),

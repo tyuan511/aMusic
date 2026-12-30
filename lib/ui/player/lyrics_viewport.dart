@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../../models/lyric.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import 'karaoke_text.dart';
 import 'lyrics_motion.dart';
@@ -1218,7 +1219,7 @@ class _ResumeChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.my_location_rounded, size: 15, color: s.lime),
+            AppIcon(AppIcons.myLocation, size: 15, color: s.lime),
             const SizedBox(width: 6),
             Text(
               '回到当前',

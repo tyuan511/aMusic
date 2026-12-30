@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../shell.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
 import 'layout.dart';
@@ -81,7 +82,7 @@ class CollapsingHeaderBar extends StatelessWidget {
                     children: [
                       if (canPop)
                         RoundIconButton(
-                          icon: Icons.arrow_back_rounded,
+                          icon: AppIcons.arrowBack,
                           tooltip: '返回',
                           size: 42,
                           color: s.chip,

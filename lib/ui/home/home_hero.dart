@@ -12,6 +12,7 @@ import '../browse_widgets/cards.dart';
 import '../browse_widgets/sheets.dart';
 import '../login/login_dialog.dart';
 import '../shell.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
 
@@ -38,7 +39,7 @@ class HeroItem {
   final String? coverUrl;
 
   /// Big glyph shown instead of artwork (FM, heart mode, sign in).
-  final IconData? icon;
+  final AppIconData? icon;
   final VoidCallback onTap;
 
   /// Play button; `null` hides it.
@@ -64,7 +65,7 @@ List<HeroItem> buildHeroItems(
         title: '每日推荐',
         description: '根据你的听歌口味生成，每天 6:00 更新',
         color: s.lavender,
-        icon: Icons.today_rounded,
+        icon: AppIcons.today,
         onTap: () => openDailyRecommend(context),
         play: CollectionPlayButton(
           sourceId: Playlist.dailyRecommendId,
@@ -83,7 +84,7 @@ List<HeroItem> buildHeroItems(
         title: '私人漫游',
         description: '一首接一首，为你挑选可能喜欢的歌',
         color: s.peach,
-        icon: Icons.radio_rounded,
+        icon: AppIcons.radio,
         onTap: () => _start(context, app.player.startPersonalFm),
         play: _AsyncPlayButton(
           color: const Color(0xFF5A2A10),
@@ -95,7 +96,7 @@ List<HeroItem> buildHeroItems(
         title: '心动模式',
         description: '从你喜欢的音乐出发，智能推荐相似的好歌',
         color: const Color(0xFFFF8FA8),
-        icon: Icons.favorite_rounded,
+        icon: AppIcons.favorite,
         onTap: () => _startHeart(context),
         play: _AsyncPlayButton(
           color: const Color(0xFF4A1426),
@@ -108,11 +109,11 @@ List<HeroItem> buildHeroItems(
         title: '登录网易云音乐',
         description: '扫码登录，同步你的歌单、红心与每日推荐',
         color: s.lavender,
-        icon: Icons.qr_code_2_rounded,
+        icon: AppIcons.qrCode,
         onTap: () => showLoginDialog(context),
         play: _AsyncPlayButton(
           color: s.plum,
-          icon: Icons.login_rounded,
+          icon: AppIcons.login,
           onStart: () => showLoginDialog(context),
         ),
       ),
@@ -173,13 +174,13 @@ class _AsyncPlayButton extends StatefulWidget {
   const _AsyncPlayButton({
     required this.color,
     required this.onStart,
-    this.icon = Icons.play_arrow_rounded,
+    this.icon = AppIcons.play,
   });
 
   final Color color;
 
   final Future<Object?> Function() onStart;
-  final IconData icon;
+  final AppIconData icon;
 
   @override
   State<_AsyncPlayButton> createState() => _AsyncPlayButtonState();
@@ -445,14 +446,14 @@ class HeroCard extends StatelessWidget {
                         const SizedBox(width: 6),
                         if (item.onLike != null)
                           _CardIcon(
-                            icon: Icons.favorite_border_rounded,
+                            icon: AppIcons.favorite,
                             tooltip: '收藏',
                             color: fg,
                             onTap: item.onLike!,
                           ),
                         if (item.onMore != null)
                           _CardIcon(
-                            icon: Icons.more_horiz_rounded,
+                            icon: AppIcons.moreHoriz,
                             tooltip: '更多',
                             color: fg,
                             onTap: item.onMore!,
@@ -508,7 +509,15 @@ class _Artwork extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Icon(item.icon, size: 96, color: fg.withValues(alpha: 0.22)),
+        child: item.icon == null
+            ? null
+            : AppIcon(
+                item.icon!,
+                size: 96,
+                strokeWidth: 1.4,
+                color: fg.withValues(alpha: 0.22),
+                filled: item.icon == AppIcons.favorite,
+              ),
       ),
     );
   }
@@ -522,7 +531,7 @@ class _CardIcon extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String tooltip;
   final Color color;
   final VoidCallback onTap;
@@ -537,7 +546,7 @@ class _CardIcon extends StatelessWidget {
         semanticLabel: tooltip,
         child: Padding(
           padding: const EdgeInsets.all(9),
-          child: Icon(icon, size: 21, color: color.withValues(alpha: 0.8)),
+          child: AppIcon(icon, size: 21, color: color.withValues(alpha: 0.8)),
         ),
       ),
     );

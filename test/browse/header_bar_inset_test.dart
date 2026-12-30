@@ -1,5 +1,6 @@
 import 'package:amusic/theme/app_theme.dart';
 import 'package:amusic/ui/browse_widgets/detail_header.dart';
+import 'package:amusic/ui/widgets/app_icon.dart';
 import 'package:amusic/ui/widgets/kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,7 @@ Future<void> _pump(WidgetTester tester, EdgeInsets systemPadding) async {
             title: '测试歌单',
             actions: [
               RoundIconButton(
-                icon: Icons.more_horiz_rounded,
+                icon: AppIcons.moreHoriz,
                 tooltip: '更多',
                 size: 42,
                 onPressed: () {},

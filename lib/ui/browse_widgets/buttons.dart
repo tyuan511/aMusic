@@ -6,6 +6,7 @@ import '../../core/errors.dart';
 import '../../models/song.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import 'sheets.dart';
 
@@ -147,11 +148,12 @@ class _RoundLoadingPlay extends StatelessWidget {
                   padding: EdgeInsets.all(size * 0.3),
                   child: CircularProgressIndicator(strokeWidth: 2, color: fg),
                 )
-              : Icon(
-                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              : AppIcon(
+                  playing ? AppIcons.pause : AppIcons.play,
                   key: ValueKey(playing),
-                  size: size * 0.5,
+                  size: size * 0.44,
                   color: fg,
+                  filled: true,
                 ),
         ),
       ),
@@ -170,7 +172,7 @@ class LimePillButton extends StatelessWidget {
   });
 
   final String label;
-  final IconData icon;
+  final AppIconData icon;
   final VoidCallback? onPressed;
   final bool loading;
 
@@ -216,7 +218,13 @@ class LimePillButton extends StatelessWidget {
                         color: fg,
                       ),
                     )
-                  : Icon(icon, key: ValueKey(icon), size: 22, color: fg),
+                  : AppIcon(
+                      icon,
+                      key: ValueKey(icon),
+                      size: 20,
+                      color: fg,
+                      filled: icon == AppIcons.play || icon == AppIcons.pause,
+                    ),
             ),
             const SizedBox(width: 8),
             Text(

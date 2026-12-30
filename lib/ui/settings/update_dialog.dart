@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../services/app.dart';
 import '../../services/update_service.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
@@ -65,7 +66,7 @@ class _UpdateDialog extends StatelessWidget {
     if (!installable) {
       return FilledButton.icon(
         onPressed: () => _open(context),
-        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+        icon: const AppIcon(AppIcons.openInNew, size: 18),
         label: const Text('前往下载'),
       );
     }
@@ -76,7 +77,7 @@ class _UpdateDialog extends StatelessWidget {
       ),
       UpdateDownloadStatus.ready => FilledButton.icon(
         onPressed: () => _install(context, state.file!),
-        icon: const Icon(Icons.install_desktop_rounded, size: 18),
+        icon: const AppIcon(AppIcons.installDesktop, size: 18),
         label: const Text('立即安装'),
       ),
       UpdateDownloadStatus.failed => Row(
@@ -89,14 +90,14 @@ class _UpdateDialog extends StatelessWidget {
           ),
           FilledButton.icon(
             onPressed: () => app.updates.startDownload(release),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const AppIcon(AppIcons.refresh, size: 18),
             label: const Text('重试'),
           ),
         ],
       ),
       UpdateDownloadStatus.idle => FilledButton.icon(
         onPressed: () => app.updates.startDownload(release),
-        icon: const Icon(Icons.download_rounded, size: 18),
+        icon: const AppIcon(AppIcons.download, size: 18),
         label: const Text('下载更新'),
       ),
     };
@@ -131,8 +132,8 @@ class _UpdateDialog extends StatelessWidget {
                           shape: BoxShape.circle,
                           boxShadow: [BoxShadow(color: s.glow, blurRadius: 18)],
                         ),
-                        child: Icon(
-                          Icons.rocket_launch_rounded,
+                        child: AppIcon(
+                          AppIcons.rocket,
                           color: s.onLime,
                           size: 22,
                         ),

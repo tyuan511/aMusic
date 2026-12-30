@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/cards.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/sheets.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/async_view.dart';
 import '../widgets/kit.dart';
 import 'create_playlist_dialog.dart';
@@ -108,17 +109,17 @@ class _LibraryPageState extends State<LibraryPage> {
         title: '我的音乐',
         actions: [
           SheetAction(
-            icon: Icons.add_rounded,
+            icon: AppIcons.add,
             label: '新建歌单',
             onSelected: _create,
           ),
           SheetAction(
-            icon: Icons.refresh_rounded,
+            icon: AppIcons.refresh,
             label: '刷新',
             onSelected: () => unawaited(_refresh()),
           ),
           SheetAction(
-            icon: Icons.history_rounded,
+            icon: AppIcons.history,
             label: '播放历史',
             onSelected: () => openHistory(context),
           ),
@@ -136,14 +137,14 @@ class _LibraryPageState extends State<LibraryPage> {
         actions: [
           if (own && !playlist.isLikedSongs)
             SheetAction(
-              icon: Icons.delete_outline_rounded,
+              icon: AppIcons.delete,
               label: '删除歌单',
               destructive: true,
               onSelected: () => _delete(playlist),
             ),
           if (!own)
             SheetAction(
-              icon: Icons.heart_broken_outlined,
+              icon: AppIcons.heartBroken,
               label: '取消收藏',
               destructive: true,
               onSelected: () => _unsubscribe(playlist),
@@ -195,7 +196,7 @@ class _LibraryPageState extends State<LibraryPage> {
             title: '我的音乐',
             actions: [
               RoundIconButton(
-                icon: Icons.more_horiz_rounded,
+                icon: AppIcons.moreHoriz,
                 tooltip: '更多',
                 onPressed: _menu,
               ),
@@ -251,7 +252,7 @@ class _LibraryPageState extends State<LibraryPage> {
           card: ValueListenableBuilder<List<Song>>(
             valueListenable: app.localLibrary.songs,
             builder: (context, songs, _) => EntryCard(
-              icon: Icons.folder_open_rounded,
+              icon: AppIcons.folderOpen,
               title: '本地音乐',
               subtitle: songs.isEmpty
                   ? '导入或扫描设备里的音乐文件'
@@ -265,7 +266,7 @@ class _LibraryPageState extends State<LibraryPage> {
         return ValueListenableBuilder<List<Song>>(
           valueListenable: app.recent.tracks,
           builder: (context, tracks, _) => tracks.isEmpty
-              ? const EmptyView(message: '还没有播放记录', icon: Icons.history_rounded)
+              ? const EmptyView(message: '还没有播放记录', icon: AppIcons.history)
               : SongListView(
                   songs: tracks,
                   title: '最近播放',

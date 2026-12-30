@@ -4,6 +4,7 @@ import '../../core/errors.dart';
 import '../../models/playlist.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 
 /// Maximum playlist name length NetEase accepts (in runes).
 const int kPlaylistNameMax = 40;
@@ -99,8 +100,8 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
             const SizedBox(height: 4),
             Row(
               children: [
-                Icon(
-                  Icons.lock_outline_rounded,
+                AppIcon(
+                  AppIcons.lock,
                   size: 18,
                   color: s.textSecondary,
                 ),

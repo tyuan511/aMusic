@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/errors.dart';
 import '../../models/paged.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 
 /// Fetches one page starting at [offset].
 typedef PageFetcher<T> = Future<PagedList<T>> Function(int offset, int limit);
@@ -157,7 +158,7 @@ class PagedFooter extends StatelessWidget {
       child = TextButton.icon(
         key: const ValueKey('error'),
         onPressed: onRetry,
-        icon: const Icon(Icons.refresh_rounded, size: 18),
+        icon: const AppIcon(AppIcons.refresh, size: 18),
         label: Text('加载失败，点击重试（$error）', maxLines: 1),
       );
     } else {

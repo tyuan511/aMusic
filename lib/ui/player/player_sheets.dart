@@ -6,6 +6,7 @@ import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
 import '../shared/comments_view.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/kit.dart';
 import 'queue_view.dart';
 
@@ -112,7 +113,7 @@ class _SleepSheet extends StatelessWidget {
                     ),
                   PillChip(
                     label: '播完本首',
-                    icon: Icons.music_note_rounded,
+                    icon: AppIcons.musicNote,
                     selected: active && remaining == Duration.zero,
                     onTap: () {
                       player.setSleepTimer(Duration.zero, endOfTrack: true);
@@ -130,7 +131,7 @@ class _SleepSheet extends StatelessWidget {
                         child: SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
-                            icon: const Icon(Icons.timer_off_outlined),
+                            icon: const AppIcon(AppIcons.timerOff, size: 18),
                             label: const Text('取消定时'),
                             onPressed: () {
                               player.setSleepTimer(null);
@@ -240,10 +241,11 @@ class SleepCountdownChip extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.bedtime_rounded,
+                      AppIcon(
+                        AppIcons.bedtime,
                         size: dense ? 12 : 14,
                         color: context.surfaces.lime,
+                        filled: true,
                       ),
                       const SizedBox(width: 4),
                       Text(

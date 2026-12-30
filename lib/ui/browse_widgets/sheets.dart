@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
@@ -14,7 +15,7 @@ class SheetAction {
     this.enabled = true,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String label;
   final VoidCallback onSelected;
   final bool destructive;
@@ -70,7 +71,7 @@ class SheetActionRow extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(color: s.chip, shape: BoxShape.circle),
-              child: Icon(action.icon, size: 20, color: color),
+              child: AppIcon(action.icon, size: 20, color: color),
             ),
             const SizedBox(width: 16),
             Expanded(

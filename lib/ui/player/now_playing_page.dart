@@ -17,6 +17,7 @@ import '../eq/equalizer_sheet.dart';
 import '../shared/comments_view.dart';
 import '../shared/playlist_picker.dart';
 import '../shortcuts.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
@@ -426,7 +427,7 @@ class _Header extends StatelessWidget {
         child: Row(
           children: [
             RoundIconButton(
-              icon: Icons.keyboard_arrow_down_rounded,
+              icon: AppIcons.chevronDown,
               tooltip: '收起',
               color: context.playerInk.withValues(alpha: 0.12),
               iconColor: context.playerInk,
@@ -461,9 +462,8 @@ class _LikeAction extends StatelessWidget {
       builder: (context, liked, _) {
         final isLiked = song != null && liked.contains(song.id);
         return _IconAction(
-          icon: isLiked
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
+          icon: AppIcons.favorite,
+          filled: isLiked,
           tooltip: isLiked ? '取消喜欢' : '喜欢',
           color: isLiked ? const Color(0xFFFF5C8A) : null,
           onTap: song == null || song.id <= 0
@@ -988,8 +988,8 @@ class _QualityChip extends StatelessWidget {
                   leadingIcon: AnimatedOpacity(
                     duration: AppMotion.quick,
                     opacity: option == settings.audioLevel ? 1 : 0,
-                    child: Icon(
-                      Icons.check_rounded,
+                    child: AppIcon(
+                      AppIcons.check,
                       size: 18,
                       color: context.surfaces.lime,
                     ),
@@ -1074,7 +1074,7 @@ class _MainControls extends StatelessWidget {
           final empty = queue.isEmpty;
           final Widget left = radio == RadioKind.fm
               ? RoundIconButton(
-                  icon: Icons.thumb_down_alt_outlined,
+                  icon: AppIcons.thumbDown,
                   tooltip: '不喜欢',
                   size: 46,
                   color: Colors.transparent,
@@ -1082,7 +1082,7 @@ class _MainControls extends StatelessWidget {
                   onPressed: player.fmTrash,
                 )
               : RoundIconButton(
-                  icon: Icons.shuffle_rounded,
+                  icon: AppIcons.shuffle,
                   tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
                   size: 46,
                   color: Colors.transparent,
@@ -1098,7 +1098,7 @@ class _MainControls extends StatelessWidget {
             children: [
               left,
               RoundIconButton(
-                icon: Icons.skip_previous_rounded,
+                icon: AppIcons.skipPrevious,
                 tooltip: '上一首',
                 size: 52,
                 color: context.playerInk.withValues(alpha: 0.1),
@@ -1115,7 +1115,7 @@ class _MainControls extends StatelessWidget {
                 ),
               ),
               RoundIconButton(
-                icon: Icons.skip_next_rounded,
+                icon: AppIcons.skipNext,
                 tooltip: '下一首',
                 size: 52,
                 color: context.playerInk.withValues(alpha: 0.1),
@@ -1124,7 +1124,7 @@ class _MainControls extends StatelessWidget {
               ),
               Builder(
                 builder: (context) => RoundIconButton(
-                  icon: Icons.queue_music_rounded,
+                  icon: AppIcons.queueMusic,
                   tooltip: '播放队列',
                   size: 46,
                   color: Colors.transparent,
@@ -1171,8 +1171,8 @@ class _SecondaryActions extends StatelessWidget {
                   valueListenable: player.radioMode,
                   builder: (context, radio, _) => _IconAction(
                     icon: queue.repeat == LoopMode.one
-                        ? Icons.repeat_one_rounded
-                        : Icons.repeat_rounded,
+                        ? AppIcons.repeatOne
+                        : AppIcons.repeat,
                     tooltip: '循环：${queue.repeat.label}',
                     color: queue.repeat == LoopMode.off ? null : s.lime,
                     onTap: queue.isEmpty || radio ? null : player.toggleRepeat,
@@ -1181,7 +1181,7 @@ class _SecondaryActions extends StatelessWidget {
               ),
               _LikeAction(song: song),
               _IconAction(
-                icon: Icons.playlist_add_rounded,
+                icon: AppIcons.playlistAdd,
                 tooltip: '收藏到歌单',
                 onTap: online ? () => showAddToPlaylist(context, [song]) : null,
               ),
@@ -1190,14 +1190,14 @@ class _SecondaryActions extends StatelessWidget {
               ValueListenableBuilder(
                 valueListenable: app.eq,
                 builder: (context, eq, _) => _IconAction(
-                  icon: Icons.equalizer_rounded,
+                  icon: AppIcons.equalizer,
                   tooltip: '音效与均衡器',
                   color: eq.settings.isActive ? s.lime : null,
                   onTap: () => showEqualizerSheet(context),
                 ),
               ),
               _IconAction(
-                icon: Icons.more_horiz_rounded,
+                icon: AppIcons.moreHoriz,
                 tooltip: '更多',
                 onTap: song == null
                     ? null
@@ -1228,10 +1228,10 @@ class _VolumeAction extends StatelessWidget {
       valueListenable: player.volume,
       builder: (context, volume, _) {
         final icon = volume == 0
-            ? Icons.volume_off_rounded
+            ? AppIcons.volumeOff
             : volume < 0.5
-            ? Icons.volume_down_rounded
-            : Icons.volume_up_rounded;
+            ? AppIcons.volumeDown
+            : AppIcons.volumeUp;
         return GestureDetector(
           onLongPress: player.toggleMute,
           child: PopupMenuButton<void>(
@@ -1252,10 +1252,8 @@ class _VolumeAction extends StatelessWidget {
                     children: [
                       ValueListenableBuilder(
                         valueListenable: player.volume,
-                        builder: (context, v, _) => Icon(
-                          v == 0
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_down_rounded,
+                        builder: (context, v, _) => AppIcon(
+                          v == 0 ? AppIcons.volumeOff : AppIcons.volumeDown,
                           size: 18,
                           color: s.textSecondary,
                         ),
@@ -1283,8 +1281,8 @@ class _VolumeAction extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Icon(
-                        Icons.volume_up_rounded,
+                      AppIcon(
+                        AppIcons.volumeUp,
                         size: 18,
                         color: s.textSecondary,
                       ),
@@ -1296,7 +1294,7 @@ class _VolumeAction extends StatelessWidget {
             child: SizedBox(
               width: 40,
               height: 40,
-              child: Icon(
+              child: AppIcon(
                 icon,
                 size: 22,
                 color: volume == 0
@@ -1317,12 +1315,14 @@ class _IconAction extends StatelessWidget {
     required this.tooltip,
     this.onTap,
     this.color,
+    this.filled = false,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String tooltip;
   final VoidCallback? onTap;
   final Color? color;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -1350,7 +1350,13 @@ class _IconAction extends StatelessWidget {
                   ),
                   child: child,
                 ),
-                child: Icon(icon, key: ValueKey(icon), size: 22, color: fg),
+                child: AppIcon(
+                  icon,
+                  key: ValueKey((icon, filled)),
+                  size: 22,
+                  color: fg,
+                  filled: filled,
+                ),
               ),
             ],
           ),
@@ -1420,8 +1426,8 @@ class _NothingPlaying extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.music_note_rounded,
+          AppIcon(
+            AppIcons.musicNote,
             size: 48,
             color: context.playerInk.withValues(alpha: 0.35),
           ),
