@@ -8,6 +8,7 @@ import '../../services/app.dart';
 import '../../services/local_library_service.dart';
 import '../../theme/app_theme.dart';
 import '../shell.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
 
@@ -73,15 +74,14 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     super.dispose();
   }
 
-  void _toast(String message) => ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message, {IslandToastTone tone = IslandToastTone.info}) =>
+      showIslandToast(message, tone: tone);
 
   Future<void> _addFolder() async {
     try {
       await _library.addFolder();
     } on Object catch (error) {
-      _toast('无法添加文件夹：$error');
+      _toast('无法添加文件夹：$error', tone: IslandToastTone.error);
     }
   }
 
@@ -90,7 +90,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
       final added = await _library.importFiles();
       if (added == 0 && mounted) _toast('没有导入新的歌曲');
     } on Object catch (error) {
-      _toast('导入失败：$error');
+      _toast('导入失败：$error', tone: IslandToastTone.error);
     }
   }
 

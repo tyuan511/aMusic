@@ -16,6 +16,7 @@ import '../player/player_sheets.dart';
 import '../shared/comments_view.dart';
 import '../shared/playlist_picker.dart';
 import 'cover_image.dart';
+import 'island_toast.dart';
 import 'like_button.dart';
 
 /// Actions for a single track, as a bottom sheet on every form factor.
@@ -32,7 +33,6 @@ Future<void> showSongMenu(
 }) {
   // Actions run after the sheet closed, against the page that opened it.
   final pageContext = context;
-  final messenger = ScaffoldMessenger.maybeOf(context);
   final cloud = !LocalLibraryService.isLocalId(song.id);
   final uid = app.session.value.profile?.id;
   final canRemove =
@@ -41,9 +41,7 @@ Future<void> showSongMenu(
       !removeFrom.isDailyRecommend &&
       removeFrom.isMine(uid);
 
-  void toast(String message) {
-    if (messenger != null) showToastOn(messenger, message);
-  }
+  void toast(String message) => showIslandToast(message);
 
   final actions = <SheetAction>[
     SheetAction(
@@ -179,13 +177,12 @@ Future<void> _remove(
     destructive: true,
   );
   if (!confirmed || !context.mounted) return;
-  final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     await app.library.removeFromPlaylist(playlist.id, [song.id]);
-    if (messenger != null) showToastOn(messenger, '已从歌单删除');
+    showIslandToast('已从歌单删除', tone: IslandToastTone.success);
     onRemoved?.call();
   } on Object catch (error) {
-    if (messenger != null) showToastOn(messenger, describeError(error));
+    showIslandToast(describeError(error), tone: IslandToastTone.error);
   }
 }
 

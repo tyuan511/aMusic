@@ -8,9 +8,7 @@ import 'services/app.dart';
 import 'theme/app_theme.dart';
 import 'ui/settings/update_dialog.dart';
 import 'ui/ui_scale.dart';
-
-final GlobalKey<ScaffoldMessengerState> messengerKey =
-    GlobalKey<ScaffoldMessengerState>();
+import 'ui/widgets/island_toast.dart';
 
 class AmusicApp extends StatefulWidget {
   const AmusicApp({super.key});
@@ -36,44 +34,32 @@ class _AmusicAppState extends State<AmusicApp> with WidgetsBindingObserver {
     app.updates.available.addListener(_onUpdateAvailable);
   }
 
-  /// A background check found a newer release: offer it once via a snackbar
-  /// action instead of interrupting with a dialog.
+  /// A background check found a newer release: offer it once via an island
+  /// toast action instead of interrupting with a dialog.
   void _onUpdateAvailable() {
     final release = app.updates.available.value;
     if (release == null) return;
-    messengerKey.currentState?.showSnackBar(
-      SnackBar(
-        content: Text('发现新版本 ${release.version}'),
-        duration: const Duration(seconds: 8),
-        width: Platforms.isDesktop ? 420 : null,
-        action: SnackBarAction(
-          label: '查看',
-          onPressed: () {
-            final context = rootNavigatorKey.currentContext;
-            if (context != null) showUpdateDialog(context, release);
-          },
-        ),
-      ),
+    showIslandToast(
+      '发现新版本 ${release.version}',
+      tone: IslandToastTone.info,
+      duration: const Duration(seconds: 8),
+      actionLabel: '查看',
+      onAction: () {
+        final context = rootNavigatorKey.currentContext;
+        if (context != null) showUpdateDialog(context, release);
+      },
     );
   }
 
   void _onSettingsChanged() => applySystemUiMode(app.settings.value.immersive);
 
   /// Player failures are transient and have no owning screen, so they surface as
-  /// a global snackbar.
+  /// a global island toast.
   void _onPlaybackChanged() {
     final error = app.player.playback.value.error;
     if (error == null || error == _lastError) return;
     _lastError = error;
-    messengerKey.currentState
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(error),
-          duration: const Duration(seconds: 3),
-          width: Platforms.isDesktop ? 420 : null,
-        ),
-      );
+    showIslandToast(error, tone: IslandToastTone.error);
   }
 
   @override
@@ -102,7 +88,6 @@ class _AmusicAppState extends State<AmusicApp> with WidgetsBindingObserver {
         return MaterialApp.router(
           title: AppConfig.appName,
           debugShowCheckedModeBanner: false,
-          scaffoldMessengerKey: messengerKey,
           theme: _light,
           darkTheme: _dark,
           themeMode: settings.themeMode,
@@ -111,7 +96,9 @@ class _AmusicAppState extends State<AmusicApp> with WidgetsBindingObserver {
             enabled: settings.lowPerformance,
             child: UiScale(
               settings: settings,
-              child: _MacTitleInset(child: child ?? const SizedBox.shrink()),
+              child: _MacTitleInset(
+                child: IslandToastHost(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           ),
         );

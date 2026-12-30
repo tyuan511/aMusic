@@ -95,8 +95,6 @@ class AppShell extends StatelessWidget {
 
     // The album art accent is published here: only widgets that read it (the
     // player surfaces) rebuild when a new track starts.
-    //
-    // The Scaffold is what the global ScaffoldMessenger presents snack bars on.
     final themed = AccentScope(
       accent: services.app.accent,
       child: Scaffold(

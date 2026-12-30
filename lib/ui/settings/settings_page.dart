@@ -22,6 +22,7 @@ import '../login/login_dialog.dart';
 import '../shell.dart';
 import '../ui_scale.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 import 'settings_widgets.dart';
 import 'update_dialog.dart';
@@ -72,9 +73,7 @@ class SettingsPage extends StatelessWidget {
 }
 
 void _toast(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  showIslandToast(message);
 }
 
 void _update(SettingsState Function(SettingsState s) change) =>

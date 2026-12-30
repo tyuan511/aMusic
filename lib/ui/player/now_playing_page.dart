@@ -18,6 +18,7 @@ import '../shared/comments_view.dart';
 import '../shared/playlist_picker.dart';
 import '../shortcuts.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
 import '../widgets/seek_bar.dart';
@@ -468,14 +469,14 @@ class _LikeAction extends StatelessWidget {
           onTap: song == null || song.id <= 0
               ? null
               : () async {
-                  final messenger = ScaffoldMessenger.maybeOf(context);
                   final ok = await app.library.toggleLike(
                     song.id,
                     like: !isLiked,
                   );
                   if (!ok) {
-                    messenger?.showSnackBar(
-                      const SnackBar(content: Text('操作失败，请先登录')),
+                    showIslandToast(
+                      '操作失败，请先登录',
+                      tone: IslandToastTone.error,
                     );
                   }
                 },

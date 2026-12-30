@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
 import '../login/login_dialog.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
 /// Tabs of [CommentsView].
@@ -260,17 +261,19 @@ class _CommentsViewState extends State<CommentsView> {
         _tab = CommentTab.latest;
       });
       _inputFocus.unfocus();
-      _toast(replyTo == null ? '评论已发布' : '回复已发布');
+      _toast(
+        replyTo == null ? '评论已发布' : '回复已发布',
+        tone: IslandToastTone.success,
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _sending = false);
-      _toast('发送失败：${describeError(error)}');
+      _toast('发送失败：${describeError(error)}', tone: IslandToastTone.error);
     }
   }
 
-  void _toast(String message) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message, {IslandToastTone tone = IslandToastTone.info}) {
+    showIslandToast(message, tone: tone);
   }
 
   // --------------------------------------------------------------- build
@@ -533,9 +536,8 @@ class _CommentRow extends StatelessWidget {
   }
 
   Future<void> _copy(BuildContext context) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
     await Clipboard.setData(ClipboardData(text: comment.content));
-    messenger?.showSnackBar(const SnackBar(content: Text('已复制评论')));
+    showIslandToast('已复制评论', tone: IslandToastTone.success);
   }
 }
 

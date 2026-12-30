@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../models/song.dart';
+import '../../router.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../login/login_dialog.dart';
+import 'island_toast.dart';
 import 'kit.dart';
 
 /// Heart button bound to the liked-songs set.
@@ -49,19 +51,16 @@ class _LikeButtonState extends State<LikeButton>
   }
 
   Future<void> _toggle(bool isLiked) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
     if (!await app.session.ensureSignedIn()) {
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text('登录后才能收藏歌曲'),
-            action: SnackBarAction(
-              label: '登录',
-              onPressed: () => showLoginDialog(context),
-            ),
-          ),
-        );
+      showIslandToast(
+        '登录后才能收藏歌曲',
+        tone: IslandToastTone.warning,
+        actionLabel: '登录',
+        onAction: () {
+          final target = mounted ? context : rootNavigatorKey.currentContext;
+          if (target != null) showLoginDialog(target);
+        },
+      );
       return;
     }
     if (!mounted) return;
@@ -69,9 +68,7 @@ class _LikeButtonState extends State<LikeButton>
     final ok = await app.library.toggleLike(widget.songId, like: !isLiked);
     widget.onToggled?.call(ok ? !isLiked : isLiked);
     if (!ok) {
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('操作失败，请稍后重试')));
+      showIslandToast('操作失败，请稍后重试', tone: IslandToastTone.error);
     }
   }
 

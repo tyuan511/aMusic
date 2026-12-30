@@ -10,6 +10,7 @@ import '../browse_widgets/sheets.dart';
 import '../library/create_playlist_dialog.dart';
 import '../login/login_dialog.dart';
 import '../widgets/async_view.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
 /// "收藏到歌单" sheet: pick one of the account's own playlists (or create one
@@ -20,7 +21,6 @@ Future<void> showAddToPlaylist(BuildContext context, List<Song> songs) async {
       if (song.id > 0) song.id,
   ];
   if (ids.isEmpty) return;
-  final messenger = ScaffoldMessenger.maybeOf(context);
   if (!app.session.value.isLoggedIn) {
     final ok = await showLoginDialog(context);
     if (!ok || !context.mounted) return;
@@ -33,16 +33,14 @@ Future<void> showAddToPlaylist(BuildContext context, List<Song> songs) async {
   if (target == null) return;
   try {
     await app.library.addToPlaylist(target.id, ids);
-    if (messenger != null) {
-      showToastOn(
-        messenger,
-        ids.length == 1
-            ? '已收藏到「${target.name}」'
-            : '已将 ${ids.length} 首歌收藏到「${target.name}」',
-      );
-    }
+    showIslandToast(
+      ids.length == 1
+          ? '已收藏到「${target.name}」'
+          : '已将 ${ids.length} 首歌收藏到「${target.name}」',
+      tone: IslandToastTone.success,
+    );
   } on Object catch (error) {
-    if (messenger != null) showToastOn(messenger, describeError(error));
+    showIslandToast(describeError(error), tone: IslandToastTone.error);
   }
 }
 

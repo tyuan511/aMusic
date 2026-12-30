@@ -9,13 +9,13 @@ import '../../models/playlist.dart' show UserProfile;
 import '../../services/app.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
 /// Opens the login dialog (QR / SMS / password / cookie). The app is
 /// browsable while signed out, so login is an action instead of a gate.
 /// Completes with `true` after a successful sign in.
 Future<bool> showLoginDialog(BuildContext context) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
   final profile = await showGeneralDialog<UserProfile>(
     context: context,
     barrierDismissible: true,
@@ -35,9 +35,10 @@ Future<bool> showLoginDialog(BuildContext context) async {
     },
   );
   if (profile == null) return false;
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text('欢迎回来，${profile.nickname}')));
+  showIslandToast(
+    '欢迎回来，${profile.nickname}',
+    tone: IslandToastTone.success,
+  );
   return true;
 }
 

@@ -14,6 +14,7 @@ import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/sheets.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
 /// Copies [indices] of [lyric] (with translations) to the clipboard.
@@ -32,8 +33,7 @@ Future<void> copyLyricLines(
   ].join('\n');
   await Clipboard.setData(ClipboardData(text: text));
   if (!context.mounted) return;
-  ScaffoldMessenger.maybeOf(context)
-      ?.showSnackBar(const SnackBar(content: Text('歌词已复制')));
+  showIslandToast('歌词已复制', tone: IslandToastTone.success);
 }
 
 /// Shows a preview of the lyric card and saves it as PNG.
@@ -70,16 +70,15 @@ class _ShareSheetState extends State<_ShareSheet> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
     try {
       final bytes = await _capture();
       final saved = await _write(bytes);
       if (!saved) return;
       navigator.pop();
-      messenger?.showSnackBar(const SnackBar(content: Text('歌词卡片已保存')));
+      showIslandToast('歌词卡片已保存', tone: IslandToastTone.success);
     } on Object catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text('保存失败：$error')));
+      showIslandToast('保存失败：$error', tone: IslandToastTone.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -303,7 +302,6 @@ class LyricCard extends StatelessWidget {
 
 /// Lets the user pick an `.lrc` for [song] and stores it as its lyric.
 Future<void> importLyricFile(BuildContext context, Song song) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     // Android pickers filter by MIME type, which `.lrc` does not have.
     final groups = Platforms.isAndroid
@@ -319,11 +317,11 @@ Future<void> importLyricFile(BuildContext context, Song song) async {
     if (file == null) return;
     final bytes = await file.readAsBytes();
     await app.lyrics.importLrc(song.id, bytes);
-    messenger?.showSnackBar(const SnackBar(content: Text('已使用导入的歌词')));
+    showIslandToast('已使用导入的歌词', tone: IslandToastTone.success);
   } on FormatException catch (error) {
-    messenger?.showSnackBar(SnackBar(content: Text(error.message)));
+    showIslandToast(error.message, tone: IslandToastTone.error);
   } on Object catch (error) {
-    messenger?.showSnackBar(SnackBar(content: Text('导入失败：$error')));
+    showIslandToast('导入失败：$error', tone: IslandToastTone.error);
   }
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
 /// One entry of [showActionSheet].
@@ -182,33 +183,31 @@ Future<bool> showConfirmDialog(
   return result ?? false;
 }
 
-/// Floating snackbar helper shared by browsing screens.
+/// Floating top island toast helper shared by browsing screens.
 void showToast(
   BuildContext context,
   String message, {
+  IslandToastTone tone = IslandToastTone.info,
+  Duration? duration,
   String? actionLabel,
   VoidCallback? onAction,
 }) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 2),
-        action: actionLabel == null || onAction == null
-            ? null
-            : SnackBarAction(label: actionLabel, onPressed: onAction),
-      ),
-    );
+  showIslandToast(
+    message,
+    tone: tone,
+    duration: duration,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
 }
 
-/// Same as [showToast] with a pre-captured messenger (safe after a pop).
-void showToastOn(ScaffoldMessengerState messenger, String message) {
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-    );
+/// Same as [showToast] for callers that previously captured a messenger before
+/// popping a route; forwards directly to [showIslandToast].
+void showToastOn(
+  ScaffoldMessengerState? messenger,
+  String message, {
+  IslandToastTone tone = IslandToastTone.info,
+  Duration? duration,
+}) {
+  showIslandToast(message, tone: tone, duration: duration);
 }

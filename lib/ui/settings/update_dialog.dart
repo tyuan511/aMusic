@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../services/app.dart';
 import '../../services/update_service.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/island_toast.dart';
 import '../widgets/kit.dart';
 
 /// "发现新版本" dialog: release notes plus 稍后 / 跳过此版本 / 前往下载.
@@ -38,13 +39,12 @@ class _UpdateDialog extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
     final ok = await launchUrl(
       Uri.parse(release.url),
       mode: LaunchMode.externalApplication,
     );
     if (!ok) {
-      messenger?.showSnackBar(const SnackBar(content: Text('无法打开浏览器')));
+      showIslandToast('无法打开浏览器', tone: IslandToastTone.error);
       return;
     }
     navigator.pop();
@@ -52,10 +52,9 @@ class _UpdateDialog extends StatelessWidget {
 
   Future<void> _install(BuildContext context, File file) async {
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
     final error = await app.updates.install(file);
     if (error != null) {
-      messenger?.showSnackBar(SnackBar(content: Text('无法打开安装包：$error')));
+      showIslandToast('无法打开安装包：$error', tone: IslandToastTone.error);
       return;
     }
     navigator.pop();
