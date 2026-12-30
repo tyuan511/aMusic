@@ -32,7 +32,7 @@ class ContentBox extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-        child: child,
+        child: SizedBox(width: double.infinity, child: child),
       ),
     );
     return padding == null ? box : Padding(padding: padding!, child: box);

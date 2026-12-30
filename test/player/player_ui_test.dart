@@ -155,6 +155,31 @@ void main() {
       }
     }
 
+    for (final width in const [608.0, 900.0, 1440.0]) {
+      testWidgets('docked player dock fits @${width.toInt()}', (tester) async {
+        tester.view
+          ..physicalSize = Size(width, 800)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        fill();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.build(Brightness.light),
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: MiniPlayer(docked: true),
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text('晴天'), findsOneWidget);
+        await _unmount(tester);
+      });
+    }
+
     testWidgets('quality chip opens the source quality menu', (tester) async {
       tester.view
         ..physicalSize = const Size(1440, 900)

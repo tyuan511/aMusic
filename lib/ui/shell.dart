@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -129,39 +131,77 @@ class AppShell extends StatelessWidget {
   }
 
   Widget _wide(BuildContext context, BoxConstraints constraints) {
-    return Column(
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    return Row(
       children: [
+        Sidebar(
+          expanded: constraints.maxWidth >= Breakpoints.medium,
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: _select,
+        ),
         Expanded(
-          child: Row(
-            children: [
-              Sidebar(
-                expanded: constraints.maxWidth >= Breakpoints.medium,
-                selectedIndex: navigationShell.currentIndex,
-                onDestinationSelected: _select,
-              ),
-              Expanded(
-                child: ShellLayout(
-                  compact: false,
-                  bottomInset: 24,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: navigationShell),
-                      if (Platforms.isMacOS)
-                        const Positioned(
-                          left: 0,
-                          right: 0,
-                          top: 0,
-                          height: 14,
-                          child: DragToMoveArea(child: SizedBox.expand()),
+          // Pages pad their last row above the floating dock only while there
+          // is something queued (no dock is drawn otherwise).
+          child: ValueListenableBuilder(
+            valueListenable: services.app.player.queue,
+            builder: (context, queue, shell) {
+              final docked = queue.current != null;
+              return ShellLayout(
+                compact: false,
+                bottomInset: docked
+                    ? AppMetrics.wideBottomInset + bottomSafe
+                    : 24,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: shell!),
+                    if (Platforms.isMacOS)
+                      const Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        height: 14,
+                        child: DragToMoveArea(child: SizedBox.expand()),
+                      ),
+                    // Fades content out around the dock so rows scrolling
+                    // past do not peek out under its rounded edge.
+                    if (docked)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: AppMetrics.dockMargin * 2 + 40 + bottomSafe,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  context.scaffoldBackground.withValues(
+                                    alpha: 0,
+                                  ),
+                                  context.scaffoldBackground.withValues(
+                                    alpha: 0.94,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
-                    ],
-                  ),
+                      ),
+                    Positioned(
+                      left: AppMetrics.dockMargin,
+                      right: AppMetrics.dockMargin,
+                      bottom: AppMetrics.dockMargin + bottomSafe,
+                      child: const MiniPlayer(docked: true),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+              );
+            },
+            child: navigationShell,
           ),
         ),
-        const MiniPlayer(docked: true),
       ],
     );
   }
@@ -302,7 +342,8 @@ class _ShellBranchSwitcherState extends State<ShellBranchSwitcher>
   }
 }
 
-/// Floating glass navigation pill. The lime disc slides to the active tab.
+/// Floating glass navigation pill. A soft accent capsule slides to the active
+/// tab.
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar({
     super.key,
@@ -324,27 +365,23 @@ class FloatingNavBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final slot = constraints.maxWidth / count;
-            final disc = AppMetrics.floatingNavHeight - 14;
+            final height = AppMetrics.floatingNavHeight - 14;
+            final capsule = math.min(slot - 8, 64.0);
             return Stack(
               children: [
                 AnimatedPositioned(
                   duration: AppMotion.emphasized,
                   curve: AppMotion.enter,
-                  left: slot * selectedIndex + (slot - disc) / 2,
+                  left: slot * selectedIndex + (slot - capsule) / 2,
                   top: 0,
-                  width: disc,
-                  height: disc,
+                  width: capsule,
+                  height: height,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: s.lime,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: s.glow,
-                          blurRadius: 18,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      color: s.accentSoft,
+                      borderRadius: BorderRadius.circular(
+                        AppMetrics.radiusPill,
+                      ),
                     ),
                   ),
                 ),
@@ -369,7 +406,7 @@ class FloatingNavBar extends StatelessWidget {
                                   child: TweenAnimationBuilder<Color?>(
                                     tween: ColorTween(
                                       end: i == selectedIndex
-                                          ? s.onLime
+                                          ? context.accentInk
                                           : s.textSecondary,
                                     ),
                                     duration: AppMotion.standard,

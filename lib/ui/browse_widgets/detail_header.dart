@@ -251,12 +251,7 @@ class DetailHero extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         textAlign: compact ? TextAlign.center : TextAlign.start,
-        style: context.text.headlineMedium?.copyWith(
-          fontSize: compact ? 24 : 34,
-          height: 1.18,
-          fontWeight: FontWeight.w500,
-          letterSpacing: -0.6,
-        ),
+        style: pageTitleStyle(context, compact: compact),
       ),
       if (subtitle != null) ...[const SizedBox(height: 12), subtitle!],
       if (stats.isNotEmpty) ...[

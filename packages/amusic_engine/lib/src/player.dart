@@ -22,7 +22,8 @@ class AmusicEq {
   final bool limiter;
 
   /// A DSP sound effect: 0 none, 1 3D surround, 2 360 rotation, 3 LiveHouse,
-  /// 4 harmonic exciter, 5 chorus, 9 dream.
+  /// 4 harmonic exciter, 5 chorus, 6 super bass, 7 clear vocal, 8 warm analog,
+  /// 9 dream, 10 vintage radio, 11 night listening, 12 acoustic room.
   final int effect;
 
   static const AmusicEq off = AmusicEq();
@@ -71,6 +72,8 @@ class AmusicPlayer extends AudioPlayerPlatform {
 
   final AmusicNative _native;
   late final Pointer<Void> _handle;
+  /// Reused across every poll tick so status checks never touch malloc/free.
+  late final Pointer<AmusicStatus> _statusBuf = calloc<AmusicStatus>();
   Timer? _timer;
 
   /// When the last position event went out, so playing does not flood the
@@ -201,17 +204,15 @@ class AmusicPlayer extends AudioPlayerPlatform {
     _errorMessage = null;
     _emit();
 
-    final status = calloc<AmusicStatus>();
     final url = _tracks[index].uri.toNativeUtf8();
     try {
-      _native.status(_handle, status);
-      _loadSeqWanted = status.ref.loadSeq + 1;
+      _native.status(_handle, _statusBuf);
+      _loadSeqWanted = _statusBuf.ref.loadSeq + 1;
       _loadDone = Completer<void>();
       _native.load(_handle, url, position.inMicroseconds / 1e6);
       _kick();
     } finally {
       malloc.free(url);
-      calloc.free(status);
     }
     await _loadDone!.future;
   }
@@ -268,52 +269,47 @@ class AmusicPlayer extends AudioPlayerPlatform {
 
   void _poll() {
     if (_disposed) return;
-    final st = calloc<AmusicStatus>();
-    try {
-      _native.status(_handle, st);
-      final s = st.ref;
+    _native.status(_handle, _statusBuf);
+    final s = _statusBuf.ref;
 
-      if (_loadDone != null && s.loadSeq >= _loadSeqWanted) {
-        _finishLoad(s);
-        return;
-      }
-      if (_state == ProcessingStateMessage.loading) return;
+    if (_loadDone != null && s.loadSeq >= _loadSeqWanted) {
+      _finishLoad(s);
+      return;
+    }
+    if (_state == ProcessingStateMessage.loading) return;
 
-      // The engine rolled into the queued track without a gap.
-      if (s.advanceSeq != _lastAdvanceSeq) {
-        _lastAdvanceSeq = s.advanceSeq;
-        final next = _queuedNext;
-        if (next != null) {
-          _index = next;
-          _duration = s.duration < 0
-              ? null
-              : Duration(microseconds: (s.duration * 1e6).round());
-          _queueNext();
-          _emit(position: s.position);
-        }
-      }
-
-      if (s.state == EngineState.ended &&
-          _state != ProcessingStateMessage.completed) {
-        final next = _queuedNext;
-        if (next != null) {
-          // The prefetch failed; open the next track the slow way.
-          unawaited(_startQuietly(next));
-        } else {
-          _state = ProcessingStateMessage.completed;
-          _emit(position: s.position);
-        }
-        return;
-      }
-
-      if (_playing &&
-          s.state == EngineState.ready &&
-          DateTime.now().difference(_lastEvent) >=
-              const Duration(milliseconds: 1000)) {
+    // The engine rolled into the queued track without a gap.
+    if (s.advanceSeq != _lastAdvanceSeq) {
+      _lastAdvanceSeq = s.advanceSeq;
+      final next = _queuedNext;
+      if (next != null) {
+        _index = next;
+        _duration = s.duration < 0
+            ? null
+            : Duration(microseconds: (s.duration * 1e6).round());
+        _queueNext();
         _emit(position: s.position);
       }
-    } finally {
-      calloc.free(st);
+    }
+
+    if (s.state == EngineState.ended &&
+        _state != ProcessingStateMessage.completed) {
+      final next = _queuedNext;
+      if (next != null) {
+        // The prefetch failed; open the next track the slow way.
+        unawaited(_startQuietly(next));
+      } else {
+        _state = ProcessingStateMessage.completed;
+        _emit(position: s.position);
+      }
+      return;
+    }
+
+    if (_playing &&
+        s.state == EngineState.ready &&
+        DateTime.now().difference(_lastEvent) >=
+            const Duration(milliseconds: 1000)) {
+      _emit(position: s.position);
     }
   }
 
@@ -346,13 +342,8 @@ class AmusicPlayer extends AudioPlayerPlatform {
   }
 
   double _readPosition() {
-    final st = calloc<AmusicStatus>();
-    try {
-      _native.status(_handle, st);
-      return st.ref.position;
-    } finally {
-      calloc.free(st);
-    }
+    _native.status(_handle, _statusBuf);
+    return _statusBuf.ref.position;
   }
 
   // --------------------------------------------------------------- loading
@@ -570,6 +561,7 @@ class AmusicPlayer extends AudioPlayerPlatform {
     _disposed = true;
     _timer?.cancel();
     _native.free(_handle);
+    calloc.free(_statusBuf);
     unawaited(_events.close());
     unawaited(_data.close());
   }

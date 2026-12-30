@@ -73,7 +73,7 @@ Future<void> _initBackground() async {
       androidStopForegroundOnPause: true,
       androidResumeOnClick: true,
       androidNotificationIcon: 'mipmap/ic_launcher',
-      notificationColor: const Color(0xFFFF4B45),
+      notificationColor: const Color(0xFFE8433E),
     );
     backgroundAudioEnabled = true;
   } on Object catch (error) {

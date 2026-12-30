@@ -6,6 +6,7 @@ import '../../models/search.dart';
 import '../../services/app.dart';
 import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
+import '../shell.dart';
 import '../widgets/kit.dart';
 import 'search_discovery.dart';
 import 'search_field.dart';
@@ -141,38 +142,34 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final compact = ShellLayout.compactOf(context);
     return Stack(
       children: [
         Column(
           children: [
             ContentBox(
-              padding: EdgeInsets.fromLTRB(
-                AppMetrics.gutter,
-                top + 20,
-                AppMetrics.gutter,
-                12,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '搜索',
-                    style: context.text.headlineMedium?.copyWith(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.8,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppMetrics.gutter,
+                  top + (compact ? 24 : 30),
+                  AppMetrics.gutter,
+                  12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('搜索', style: pageTitleStyle(context, compact: compact)),
+                    const SizedBox(height: 16),
+                    SearchField(
+                      controller: _controller,
+                      focusNode: _focus,
+                      onChanged: _onChanged,
+                      onSubmitted: _submit,
+                      onClear: _clear,
+                      hint: _defaultHint ?? '搜索歌曲、歌手、专辑、歌单',
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  SearchField(
-                    controller: _controller,
-                    focusNode: _focus,
-                    onChanged: _onChanged,
-                    onSubmitted: _submit,
-                    onClear: _clear,
-                    hint: _defaultHint ?? '搜索歌曲、歌手、专辑、歌单',
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Expanded(

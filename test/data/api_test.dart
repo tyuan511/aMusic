@@ -228,6 +228,76 @@ void main() {
       expect(client.calls.last.bizParams, {'id': 'P10'});
     });
 
+    test('PlayUrl.fromOpenApi uses freeTrail window rather than freeTrailFlag', () {
+      final vipFull = PlayUrl.fromOpenApi({
+        'playUrl': 'http://iot102.music.126.net/full.flac',
+        'level': 'hires',
+        'br': 1850386,
+        'freeTrailFlag': true,
+        'freeTrail': null,
+      });
+      expect(vipFull, isNotNull);
+      expect(vipFull!.isTrial, isFalse);
+
+      final trial = PlayUrl.fromOpenApi({
+        'playUrl': 'http://iot102.music.126.net/trial.mp3',
+        'level': 'standard',
+        'freeTrailFlag': true,
+        'freeTrail': {'start': 0, 'end': 30},
+      });
+      expect(trial, isNotNull);
+      expect(trial!.isTrial, isTrue);
+    });
+
+    test('songUrlWithFallback surfaces missing credential ApiException', () async {
+      final client = FakeOpenApiClient(
+        handler: (_, _) async => throw const ApiException(
+          null,
+          '缺少 OpenAPI 凭证，请使用 --dart-define-from-file=.env.openapi 或 scripts/run.sh 构建运行',
+        ),
+      );
+      final api = NcmApi(client);
+      expect(
+        () => api.songUrlWithFallback(186016, openId: 'SONGOPENID123'),
+        throwsA(
+          isA<ApiException>().having((e) => e.message, 'message', contains('缺少 OpenAPI 凭证')),
+        ),
+      );
+    });
+
+    test('songUrlWithFallback recovers missing openId via search', () async {
+      final client = FakeOpenApiClient(
+        handler: (path, biz) async {
+          if (path == '/openapi/music/basic/search/song/get/v2') {
+            return {
+              'code': 200,
+              'data': {
+                'records': [
+                  {
+                    'originalId': 2735912290,
+                    'id': 'RECOVERED_OID',
+                    'name': '等归人',
+                  },
+                ],
+              },
+            };
+          }
+          expect(biz['songId'], 'RECOVERED_OID');
+          return {
+            'code': 200,
+            'data': {
+              'playUrl': 'http://iot102.music.126.net/ok.flac',
+              'level': 'lossless',
+              'br': 878072,
+            },
+          };
+        },
+      );
+      final api = NcmApi(client);
+      final url = await api.songUrlWithFallback(2735912290, songName: '等归人');
+      expect(url.url, 'http://iot102.music.126.net/ok.flac');
+    });
+
     test('OpenApiTokens expiry includes 60 s safety window', () {
       final future = DateTime.now().millisecondsSinceEpoch + 120 * 1000;
       final soon = DateTime.now().millisecondsSinceEpoch + 30 * 1000;

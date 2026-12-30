@@ -51,26 +51,33 @@ class LyricService {
     return File('${directory.path}${Platform.pathSeparator}$songId.lrc');
   }
 
-  Future<Lyric> load(int songId, {String? openId}) => _cache.get(songId, () async {
-    final imported = await _readImported(songId);
-    if (imported != null) return imported;
-    if (LocalLibraryService.isLocalId(songId)) return _readSidecar(songId);
+  Future<Lyric> load(int songId, {String? openId, String? songName}) async {
     try {
-      return Lyric.fromPayload(
-        await _host.api.lyricPayload(songId, openId: openId),
-      );
+      return await _cache.get(songId, () async {
+        final imported = await _readImported(songId);
+        if (imported != null) return imported;
+        if (LocalLibraryService.isLocalId(songId)) return _readSidecar(songId);
+        return Lyric.fromPayload(
+          await _host.api.lyricPayload(
+            songId,
+            openId: openId,
+            songName: songName,
+          ),
+        );
+      });
     } on AppException {
       return Lyric.empty;
     }
-  });
+  }
 
   Lyric? peek(int songId) => _cache.peek(songId);
 
   /// Fire and forget, used to warm the cache for the upcoming track.
-  void preload(int? songId, {String? openId}) {
+  void preload(int? songId, {String? openId, String? songName}) {
     if (songId == null) return;
     unawaited(
-      load(songId, openId: openId).then((_) {}, onError: (Object _) {}),
+      load(songId, openId: openId, songName: songName)
+          .then((_) {}, onError: (Object _) {}),
     );
   }
 

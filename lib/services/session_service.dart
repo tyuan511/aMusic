@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -58,8 +59,32 @@ class SessionState {
 
 /// Login state and QR login state machine for the pure OpenAPI car client.
 class SessionService extends ValueNotifier<SessionState> {
-  SessionService(this._host) : super(const SessionState()) {
+  SessionService(this._host) : super(_hydrate(_host)) {
     _host.onSessionExpired = _onSessionExpired;
+  }
+
+  static SessionState _hydrate(ApiHost host) {
+    if (!host.isLoggedIn) return const SessionState();
+    final raw = host.cachedProfileJson;
+    if (raw == null || raw.isEmpty) return const SessionState();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final profile = UserProfile.fromJson(decoded);
+        if (profile.id > 0) return SessionState(profile: profile);
+      }
+    } on Object {
+      // Ignore corrupt cache.
+    }
+    return const SessionState();
+  }
+
+  void _cacheProfile(UserProfile? profile) {
+    unawaited(
+      _host.setCachedProfileJson(
+        profile == null ? null : jsonEncode(profile.toJson()),
+      ),
+    );
   }
 
   final ApiHost _host;
@@ -73,6 +98,7 @@ class SessionService extends ValueNotifier<SessionState> {
 
   Future<void> restore() async {
     if (!_host.isLoggedIn) {
+      _cacheProfile(null);
       value = const SessionState();
       return;
     }
@@ -85,13 +111,16 @@ class SessionService extends ValueNotifier<SessionState> {
       }
       if (profile == null && _host.isLoggedIn) {
         _host.client.clearTokens();
+        _cacheProfile(null);
         value = const SessionState(error: '登录已失效，请重新登录');
       } else {
+        _cacheProfile(profile);
         value = SessionState(profile: profile);
       }
       if (profile != null) unawaited(refreshToken());
     } on AppException catch (error) {
-      value = SessionState(error: error.message);
+      // Keep cached profile if network is transiently unavailable.
+      value = value.copyWith(loading: false, error: error.message);
     } finally {
       authRevision.value++;
     }
@@ -120,6 +149,7 @@ class SessionService extends ValueNotifier<SessionState> {
       final profile = await _host.api.loginStatus();
       if (profile == null) {
         _host.client.clearTokens();
+        _cacheProfile(null);
         value = const SessionState(error: '登录已失效，请重新登录');
         authRevision.value++;
       }
@@ -257,6 +287,7 @@ class SessionService extends ValueNotifier<SessionState> {
         _complete(false);
         return;
       }
+      _cacheProfile(profile);
       value = SessionState(profile: profile);
       authRevision.value++;
       _complete(true);
@@ -287,6 +318,7 @@ class SessionService extends ValueNotifier<SessionState> {
   /// next request seamlessly acquires an anonymous token.
   Future<void> signOut() async {
     _host.client.clearTokens();
+    _cacheProfile(null);
     value = const SessionState();
     authRevision.value++;
   }

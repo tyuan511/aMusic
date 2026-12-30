@@ -14,19 +14,32 @@ import 'kit.dart';
 /// Heart button bound to the liked-songs set.
 ///
 /// Listens to `library.likedIds` so every visible row updates after one tap.
-/// Liking pops the heart and fires a small particle burst; the change is
-/// optimistic (the service rolls back on failure and a snackbar explains).
+/// Liking pops the heart and fires a small particle burst; the burst
+/// controller is allocated lazily only while bursting so scrolled song lists
+/// do not keep hundreds of idle animation controllers alive.
 class LikeButton extends StatefulWidget {
   const LikeButton({
     super.key,
     required this.songId,
     this.size = 20,
+    this.hitSize,
+    this.color,
+    this.disabledColor,
     this.likedOverride,
     this.onToggled,
   });
 
   final int songId;
   final double size;
+
+  /// Square layout/touch area; defaults to `size + 16`.
+  final double? hitSize;
+
+  /// Icon colour when not liked; defaults to [AppSurfaces.textTertiary].
+  final Color? color;
+
+  /// Icon colour when [songId] is not a cloud song (<= 0).
+  final Color? disabledColor;
 
   /// Lets a caller (e.g. the now playing screen) drive the state itself.
   final bool? likedOverride;
@@ -38,16 +51,46 @@ class LikeButton extends StatefulWidget {
 
 class _LikeButtonState extends State<LikeButton>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _burst = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 520),
-  );
+  AnimationController? _burst;
+  Animation<double>? _popScale;
+  bool _bursting = false;
 
-  static const Color _heart = Color(0xFFFF5C7C);
+  static final _popTween = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.82,
+        end: 1.24,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+      weight: 22,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.24,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+      weight: 28,
+    ),
+    TweenSequenceItem(tween: ConstantTween(1.0), weight: 50),
+  ]);
+
+  void _triggerBurst() {
+    final controller = _burst ??=
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 520),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _bursting = false);
+          }
+        });
+    _popScale ??= _popTween.animate(controller);
+    setState(() => _bursting = true);
+    controller.forward(from: 0);
+  }
 
   @override
   void dispose() {
-    _burst.dispose();
+    _burst?.dispose();
     super.dispose();
   }
 
@@ -65,7 +108,7 @@ class _LikeButtonState extends State<LikeButton>
       return;
     }
     if (!mounted) return;
-    if (!isLiked) _burst.forward(from: 0);
+    if (!isLiked) _triggerBurst();
     final ok = await app.library.toggleLike(widget.songId, like: !isLiked);
     widget.onToggled?.call(ok ? !isLiked : isLiked);
     if (!ok) {
@@ -75,52 +118,54 @@ class _LikeButtonState extends State<LikeButton>
 
   @override
   Widget build(BuildContext context) {
+    final heart = context.accentInk;
+    final inactive = widget.color ?? context.surfaces.textTertiary;
+    final disabled = widget.disabledColor ?? inactive.withValues(alpha: 0.38);
+    final enabled = widget.songId > 0;
+    final box = widget.hitSize ?? (widget.size + 16);
     return ValueListenableBuilder(
       valueListenable: app.library.likedIds,
       builder: (context, liked, _) {
-        final isLiked = widget.likedOverride ?? liked.contains(widget.songId);
-        final size = widget.size;
+        final isLiked =
+            enabled && (widget.likedOverride ?? liked.contains(widget.songId));
+        final icon = AppIcon(
+          AppIcons.favorite,
+          size: widget.size,
+          color: !enabled ? disabled : (isLiked ? heart : inactive),
+          filled: isLiked,
+        );
+        final label = isLiked ? '取消喜欢' : '喜欢';
         return Tooltip(
-          message: isLiked ? '取消喜欢' : '喜欢',
+          message: label,
           child: Pressable(
-            onTap: () => _toggle(isLiked),
+            onTap: enabled ? () => _toggle(isLiked) : null,
             pressedScale: 0.85,
             hoverScale: 1.1,
-            semanticLabel: isLiked ? '取消喜欢' : '喜欢',
+            semanticLabel: label,
             child: SizedBox(
-              width: size + 16,
-              height: size + 16,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: _BurstPainter(
-                            animation: _burst,
-                            colors: [_heart, context.surfaces.lime],
+              width: box,
+              height: box,
+              child: _bursting && _burst != null && _popScale != null
+                  ? Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                painter: _BurstPainter(
+                                  animation: _burst!,
+                                  colors: [heart, heart.withValues(alpha: 0.6)],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                  AnimatedSwitcher(
-                    duration: AppMotion.emphasized,
-                    switchInCurve: AppMotion.pop,
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: AppIcon(
-                      AppIcons.favorite,
-                      key: ValueKey(isLiked),
-                      size: size,
-                      color: isLiked ? _heart : context.surfaces.textTertiary,
-                      filled: isLiked,
-                    ),
-                  ),
-                ],
-              ),
+                        ScaleTransition(scale: _popScale!, child: icon),
+                      ],
+                    )
+                  : Center(child: icon),
             ),
           ),
         );
@@ -137,6 +182,9 @@ class _BurstPainter extends CustomPainter {
   final Animation<double> animation;
   final List<Color> colors;
 
+  static final Paint _dotPaint = Paint();
+  static final Paint _ringPaint = Paint()..style = PaintingStyle.stroke;
+
   @override
   void paint(Canvas canvas, Size size) {
     final t = animation.value;
@@ -145,22 +193,20 @@ class _BurstPainter extends CustomPainter {
     final eased = Curves.easeOutCubic.transform(t);
     final distance = size.shortestSide * (0.25 + 0.55 * eased);
     final radius = (1 - t) * size.shortestSide * 0.07 + 0.6;
-    final paint = Paint();
     for (var i = 0; i < 8; i++) {
       final angle = i * math.pi / 4 + math.pi / 8;
-      paint.color = colors[i % colors.length].withValues(alpha: 1 - t);
+      final base = colors[i % colors.length];
+      _dotPaint.color = base.withValues(alpha: base.a * (1 - t));
       canvas.drawCircle(
         center + Offset(math.cos(angle), math.sin(angle)) * distance,
         radius,
-        paint,
+        _dotPaint,
       );
     }
-    // Expanding ring right behind the heart.
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
+    _ringPaint
       ..strokeWidth = 1.6 * (1 - t)
       ..color = colors.first.withValues(alpha: (1 - t) * 0.7);
-    canvas.drawCircle(center, size.shortestSide * 0.45 * eased, ring);
+    canvas.drawCircle(center, size.shortestSide * 0.45 * eased, _ringPaint);
   }
 
   @override
@@ -173,26 +219,23 @@ class _BurstPainter extends CustomPainter {
 /// from the fee and SQ / Hi-Res from the best quality the account may stream.
 List<String> songBadgeLabels(Song song) {
   if (!song.playable) return const ['无版权'];
-  final labels = <String>[];
-  switch (song.fee) {
-    case SongFee.vip:
-      labels.add('VIP');
-    case SongFee.trial:
-      labels.add('试听');
-    case SongFee.album:
-      labels.add('数字专辑');
-    case SongFee.free:
-      break;
-  }
-  final level = AudioLevel.fromValue(song.maxLevel);
-  if (song.maxLevel != null) {
-    if (level.bitrate >= AudioLevel.hires.bitrate) {
-      labels.add('Hi-Res');
-    } else if (level == AudioLevel.lossless) {
-      labels.add('SQ');
-    }
-  }
-  return labels;
+  final fee = song.fee;
+  final maxLevel = song.maxLevel;
+  final level = maxLevel == null ? null : AudioLevel.fromValue(maxLevel);
+  final quality = level == null
+      ? null
+      : (level.bitrate >= AudioLevel.hires.bitrate
+            ? 'Hi-Res'
+            : (level == AudioLevel.lossless ? 'SQ' : null));
+  final feeLabel = switch (fee) {
+    SongFee.vip => 'VIP',
+    SongFee.trial => '试听',
+    SongFee.album => '数字专辑',
+    SongFee.free => null,
+  };
+  if (feeLabel == null && quality == null) return const [];
+  if (feeLabel != null && quality != null) return [feeLabel, quality];
+  return [feeLabel ?? quality!];
 }
 
 /// Small tags that mark VIP / paid / preview / quality / unavailable tracks.
@@ -201,6 +244,30 @@ class SongBadge extends StatelessWidget {
 
   final Song song;
   final double fontSize;
+
+  static final Map<(String, String?, double), double> _labelWidthCache = {};
+
+  static double _measureLabel(
+    String label,
+    TextStyle style,
+    TextScaler scaler,
+  ) {
+    final scaledSize = scaler.scale(style.fontSize ?? 9.5);
+    final key = (label, style.fontFamily, scaledSize);
+    final cached = _labelWidthCache[key];
+    if (cached != null) return cached;
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width + TagBadge.horizontalInset;
+    painter.dispose();
+    if (_labelWidthCache.length > 64) _labelWidthCache.clear();
+    _labelWidthCache[key] = width;
+    return width;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -218,8 +285,7 @@ class SongBadge extends StatelessWidget {
   }
 
   /// Horizontal space the tags of [song] need under the current theme, font
-  /// and text scale, so a row can decide whether they still fit next to the
-  /// title instead of letting them overflow the row.
+  /// and text scale, cached by label so scrolling never runs [TextPainter].
   static double measureWidth(BuildContext context, Song song) {
     final labels = songBadgeLabels(song);
     if (labels.isEmpty) return 0;
@@ -227,13 +293,7 @@ class SongBadge extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     var width = 0.0;
     for (var i = 0; i < labels.length; i++) {
-      final painter = TextPainter(
-        text: TextSpan(text: labels[i], style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      width += painter.width + TagBadge.horizontalInset;
+      width += _measureLabel(labels[i], style, scaler);
       if (i > 0) width += 4;
     }
     return width;

@@ -55,11 +55,8 @@ class ProgressPulse extends ChangeNotifier {
   }
 }
 
-/// Seek bar that repaints with [ProgressPulse] without rebuilding any widget.
-///
-/// Playback position is read from [PlaybackClock] (interpolated between the
-/// 5 Hz stream events) inside the painter, so the bar is smooth and the rest of
-/// the tree is untouched while a song plays.
+/// Seek bar that repaints directly via [CustomPainter.repaint] without
+/// rebuilding any widget on playback ticks.
 class SeekBar extends StatefulWidget {
   const SeekBar({
     super.key,
@@ -85,8 +82,9 @@ class SeekBar extends StatefulWidget {
   final double height;
   final VoidCallback? onSeekStart;
 
-  /// Paints Rust-computed frequency bars instead of the compact line. This is
-  /// enabled by the full-screen player; the mini player keeps the thin bar.
+  /// Draws a static full-song loudness waveform from [app.player.spectrum]
+  /// (falling back to a clean capsule bar while the envelope is loading).
+  /// Enabled by the full-screen player; the mini player keeps the thin bar.
   final bool spectrum;
 
   /// A flat line glued to the top edge of the box (the docked mini player):
@@ -102,6 +100,7 @@ class _SeekBarState extends State<SeekBar> {
   late final ProgressPulse _pulse = ProgressPulse(
     () => ProgressPulse.intervalFor(_duration, _pixels),
   );
+
   late final Listenable _repaint = widget.spectrum
       ? Listenable.merge([_pulse, app.player.spectrum])
       : _pulse;
@@ -114,14 +113,15 @@ class _SeekBarState extends State<SeekBar> {
 
   bool _dragging = false;
   bool _hovering = false;
+  bool _playing = false;
   double _dragFraction = 0;
 
   @override
   void initState() {
     super.initState();
     app.player.playback.addListener(_syncTicker);
-    if (widget.spectrum) app.player.currentSongId.addListener(_ensureSpectrum);
     if (widget.spectrum) {
+      app.player.currentSongId.addListener(_ensureSpectrum);
       _ensureSpectrum();
     }
     _syncTicker();
@@ -144,14 +144,17 @@ class _SeekBarState extends State<SeekBar> {
   }
 
   void _syncTicker() {
-    final shouldTick =
-        app.player.playback.value.playing && !_dragging && _visible;
+    final playing = app.player.playback.value.playing;
+    final shouldTick = playing && !_dragging && _visible;
     if (shouldTick && !_pulse.isActive) {
       _pulse.start();
     } else if (!shouldTick && _pulse.isActive) {
       _pulse.stop();
-      // One last repaint so the paused position is exact.
-      setState(() {});
+    }
+    if (playing != _playing) {
+      _playing = playing;
+      // Repaint so the paused position is exact.
+      if (mounted) setState(() {});
     }
   }
 
@@ -212,9 +215,28 @@ class _SeekBarState extends State<SeekBar> {
     return (dx / width).clamp(0.0, 1.0);
   }
 
+  double _currentFraction() {
+    if (_dragging) return _dragFraction;
+    final duration = _duration;
+    if (duration <= Duration.zero) return 0;
+    return (app.player.clock.now().inMilliseconds / duration.inMilliseconds)
+        .clamp(0.0, 1.0);
+  }
+
+  double _bufferedFraction() {
+    if (_dragging) return 0;
+    final state = app.player.position.value;
+    if (state.duration <= Duration.zero) return 0;
+    return (state.buffered.inMilliseconds / state.duration.inMilliseconds)
+        .clamp(0.0, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final accent = widget.color ?? AccentScope.of(context);
+    final trackColor =
+        widget.trackColor ??
+        context.surfaces.textTertiary.withValues(alpha: 0.22);
     final lowPerformance = context.lowPerformance;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -229,39 +251,28 @@ class _SeekBarState extends State<SeekBar> {
           child: RepaintBoundary(
             child: SizedBox(
               height: widget.height,
-              child: _thumbAnimated(
-                (thumb) => AnimatedBuilder(
-                  animation: _repaint,
-                  builder: (context, _) {
-                    final clock = app.player.clock;
-                    final fraction = _dragging
-                        ? _dragFraction
-                        : _fractionOf(clock.now(), _duration);
-                    return CustomPaint(
-                      size: Size(width, widget.height),
-                      painter: _SeekBarPainter(
-                        fraction: fraction,
-                        buffered: _dragging ? 0 : _bufferedFraction(),
-                        accent: accent,
-                        trackColor:
-                            widget.trackColor ??
-                            context.surfaces.textTertiary.withValues(
-                              alpha: 0.22,
-                            ),
-                        compact: widget.compact,
-                        dragging: _dragging,
-                        hovering: _hovering,
-                        thumbColor: accent,
-                        spectrum: widget.spectrum,
-                        spectrumValues: widget.spectrum
-                            ? app.player.spectrum.value
-                            : null,
-                        glow: !lowPerformance,
-                        edge: widget.edge,
-                        thumb: thumb,
-                      ),
-                    );
-                  },
+              child: _activeAnimated(
+                (active) => CustomPaint(
+                  size: Size(width, widget.height),
+                  painter: _SeekBarPainter(
+                    repaint: _repaint,
+                    fractionOf: _currentFraction,
+                    bufferedOf: _bufferedFraction,
+                    accent: accent,
+                    trackColor: trackColor,
+                    compact: widget.compact,
+                    dragging: _dragging,
+                    hovering: _hovering,
+                    thumbColor: accent,
+                    spectrum: widget.spectrum,
+                    spectrumValuesOf: widget.spectrum
+                        ? () => app.player.spectrum.value
+                        : null,
+                    glow: !lowPerformance,
+                    edge: widget.edge,
+                    active: active,
+                    thumb: active,
+                  ),
                 ),
               ),
             ),
@@ -278,27 +289,16 @@ class _SeekBarState extends State<SeekBar> {
     );
   }
 
-  /// Animates the edge style's thumb in and out; other styles get a constant.
-  Widget _thumbAnimated(Widget Function(double thumb) builder) {
-    if (!widget.edge) return builder(0);
+  /// Animates the hover/drag emphasis in and out for the styles that use it;
+  /// other styles get a constant.
+  Widget _activeAnimated(Widget Function(double active) builder) {
+    if (!widget.edge && !widget.spectrum) return builder(0);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: _dragging || _hovering ? 1.0 : 0.0),
       duration: AppMotion.quick,
       curve: AppMotion.enter,
       builder: (context, t, _) => builder(t),
     );
-  }
-
-  double _fractionOf(Duration position, Duration duration) {
-    if (duration <= Duration.zero) return 0;
-    return (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
-  }
-
-  double _bufferedFraction() {
-    final state = app.player.position.value;
-    if (state.duration <= Duration.zero) return 0;
-    return (state.buffered.inMilliseconds / state.duration.inMilliseconds)
-        .clamp(0.0, 1.0);
   }
 }
 
@@ -345,8 +345,9 @@ class SeekTimeRow extends StatelessWidget {
 
 class _SeekBarPainter extends CustomPainter {
   _SeekBarPainter({
-    required this.fraction,
-    required this.buffered,
+    required super.repaint,
+    required this.fractionOf,
+    required this.bufferedOf,
     required this.accent,
     required this.trackColor,
     required this.compact,
@@ -354,54 +355,58 @@ class _SeekBarPainter extends CustomPainter {
     required this.hovering,
     required this.thumbColor,
     required this.spectrum,
-    required this.spectrumValues,
+    required this.spectrumValuesOf,
     required this.glow,
     required this.edge,
+    required this.active,
     required this.thumb,
   });
 
+  final double Function() fractionOf;
+  final double Function() bufferedOf;
   final bool hovering;
-  final double fraction;
-  final double buffered;
   final Color accent;
   final Color trackColor;
   final bool compact;
   final bool dragging;
   final Color thumbColor;
   final bool spectrum;
-  final List<int>? spectrumValues;
-
-  /// Blurred bloom under the played spectrum (off in low performance mode).
+  final List<int> Function()? spectrumValuesOf;
   final bool glow;
   final bool edge;
 
-  /// 0 - 1 appearance of the edge style's thumb.
+  /// 0..1 hover/drag emphasis, eased by the widget.
+  final double active;
   final double thumb;
+
+  static final Paint _paint = Paint()..isAntiAlias = true;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final fraction = fractionOf();
+    final buffered = bufferedOf();
     if (spectrum) {
-      _paintSpectrum(canvas, size);
+      _paintSpectrum(canvas, size, fraction, buffered);
       return;
     }
     if (edge) {
       const thickness = 2.5;
-      canvas
-        ..drawRect(
-          Rect.fromLTWH(0, 0, size.width, thickness),
-          Paint()..color = trackColor,
-        )
-        ..drawRect(
-          Rect.fromLTWH(0, 0, size.width * fraction, thickness),
-          Paint()..color = accent,
-        );
+      _paint
+        ..shader = null
+        ..color = trackColor;
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, thickness), _paint);
+      _paint.color = accent;
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, size.width * fraction, thickness),
+        _paint,
+      );
       if (thumb > 0) {
-        // Centred on the line, so the upper half spills over the bar's edge.
         final thumbRadius = (dragging ? 7.0 : 6.0) * thumb;
+        _paint.color = thumbColor.withValues(alpha: thumb);
         canvas.drawCircle(
           Offset(size.width * fraction, thickness / 2),
           thumbRadius,
-          Paint()..color = thumbColor.withValues(alpha: thumb),
+          _paint,
         );
       }
       return;
@@ -416,10 +421,10 @@ class _SeekBarPainter extends CustomPainter {
       thickness,
     );
 
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(trackRect, radius),
-      Paint()..color = trackColor,
-    );
+    _paint
+      ..shader = null
+      ..color = trackColor;
+    canvas.drawRRect(RRect.fromRectAndRadius(trackRect, radius), _paint);
 
     if (!compact && buffered > fraction) {
       final bufferedRect = Rect.fromLTWH(
@@ -428,10 +433,8 @@ class _SeekBarPainter extends CustomPainter {
         size.width * buffered,
         thickness,
       );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(bufferedRect, radius),
-        Paint()..color = trackColor.withValues(alpha: 0.55),
-      );
+      _paint.color = trackColor.withValues(alpha: 0.55);
+      canvas.drawRRect(RRect.fromRectAndRadius(bufferedRect, radius), _paint);
     }
 
     final progressRect = Rect.fromLTWH(
@@ -440,166 +443,183 @@ class _SeekBarPainter extends CustomPainter {
       size.width * fraction,
       thickness,
     );
-    final progressPaint = Paint()..color = accent;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(progressRect, radius),
-      progressPaint,
-    );
+    _paint.color = accent;
+    canvas.drawRRect(RRect.fromRectAndRadius(progressRect, radius), _paint);
 
     if (compact) return;
 
     final thumbRadius = dragging ? 8.5 : (hovering ? 7.5 : 6.5);
     final thumbX = size.width * fraction;
-    canvas.drawCircle(
-      Offset(thumbX, centerY),
-      thumbRadius + 3,
-      Paint()..color = accent.withValues(alpha: dragging ? 0.24 : 0.0),
-    );
-    canvas.drawCircle(
-      Offset(thumbX, centerY),
-      thumbRadius,
-      Paint()..color = thumbColor,
-    );
+    if (dragging) {
+      _paint.color = accent.withValues(alpha: 0.24);
+      canvas.drawCircle(Offset(thumbX, centerY), thumbRadius + 3, _paint);
+    }
+    _paint.color = thumbColor;
+    canvas.drawCircle(Offset(thumbX, centerY), thumbRadius, _paint);
   }
 
-  void _paintSpectrum(Canvas canvas, Size size) {
-    final values = spectrumValues;
-    final sourceCount = values == null || values.isEmpty ? 72 : values.length;
-    // Dense ~3px pitch so the bars merge into a continuous waveform envelope.
-    final count = math.max(48, (size.width / 3).floor());
-    final center = size.height / 2;
-    final slot = size.width / count;
-    final barWidth = math.max(1.4, slot * 0.62);
+  void _paintSpectrum(
+    Canvas canvas,
+    Size size,
+    double fraction,
+    double buffered,
+  ) {
+    _paint.shader = null;
     final playedX = size.width * fraction;
-    final bufferedX = size.width * buffered;
-
-    final shaped = values == null || values.isEmpty
+    final values = spectrumValuesOf?.call();
+    final envelope = values == null || values.isEmpty
         ? null
         : _shapeSpectrum(values);
-    double valueAt(int index) {
-      if (shaped == null) {
-        final slow = math.sin(index * 0.19 + 0.8).abs();
-        final quick = math.sin(index * 0.53 + 1.4).abs();
-        return 0.12 + slow * 0.28 + quick * 0.2;
+
+    final useLayer = active > 0;
+    if (useLayer) {
+      canvas.saveLayer(
+        Rect.fromLTRB(-12, 0, size.width + 12, size.height),
+        Paint(),
+      );
+    }
+
+    if (envelope != null && size.width >= 24) {
+      _paintWaveform(canvas, size, envelope, playedX, buffered);
+    } else {
+      // Clean capsule fallback while the track envelope is still analysing.
+      final centerY = size.height / 2;
+      final thickness = 6 + 2 * active;
+      final radius = Radius.circular(thickness / 2);
+      final trackRect = Rect.fromLTWH(
+        0,
+        centerY - thickness / 2,
+        size.width,
+        thickness,
+      );
+
+      _paint.color = trackColor;
+      canvas.drawRRect(RRect.fromRectAndRadius(trackRect, radius), _paint);
+
+      if (buffered > fraction) {
+        final bufferedRect = Rect.fromLTWH(
+          0,
+          centerY - thickness / 2,
+          size.width * buffered,
+          thickness,
+        );
+        _paint.color = trackColor.withValues(
+          alpha: math.min(1, trackColor.a * 1.5),
+        );
+        canvas.drawRRect(RRect.fromRectAndRadius(bufferedRect, radius), _paint);
       }
-      final position = index * (sourceCount - 1) / (count - 1);
-      final left = position.floor().clamp(0, sourceCount - 1);
-      final right = math.min(left + 1, sourceCount - 1);
-      final t = position - left;
-      return shaped[left] + (shaped[right] - shaped[left]) * t;
+
+      if (playedX > 0) {
+        canvas.save();
+        canvas.clipRect(Rect.fromLTWH(0, 0, playedX, size.height));
+        _paint.color = accent;
+        canvas.drawRRect(RRect.fromRectAndRadius(trackRect, radius), _paint);
+        canvas.restore();
+      }
     }
 
-    // Only a whisper of smoothing: enough to hide interpolation seams, not so
-    // much that the peaks melt into a flat ribbon.
-    final raw = List<double>.generate(count, (i) => valueAt(i).clamp(0.0, 1.0));
-    final smoothed = List<double>.generate(count, (i) {
-      double at(int k) => raw[k.clamp(0, count - 1)];
-      return at(i - 1) * 0.15 + at(i) * 0.7 + at(i + 1) * 0.15;
-    });
-
-    final maxHalf = size.height / 2 - 1;
-    // Vertical gradient shared by all bars: solid at the centre line, fading
-    // towards the tips, so the mirrored waveform glows from the middle out.
-    final bounds = Offset.zero & size;
-    Paint fade(Color color) {
-      final tip = color.withValues(alpha: color.a * 0.22);
-      return Paint()
-        ..isAntiAlias = true
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tip, color, tip],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(bounds);
+    if (useLayer) {
+      final centerY = size.height / 2;
+      final thumbRadius = (dragging ? 6.5 : 5.5) * active;
+      final clearRadius = thumbRadius + 2.5 * active;
+      final thumbX = playedX
+          .clamp(thumbRadius, math.max(thumbRadius, size.width - thumbRadius))
+          .toDouble();
+      final center = Offset(thumbX, centerY);
+      // Punch a transparent gap matching the waveform bar spacing so the
+      // backdrop shows through cleanly instead of a harsh halo.
+      _paint
+        ..blendMode = BlendMode.dstOut
+        ..color = Colors.white.withValues(alpha: active);
+      canvas.drawCircle(center, clearRadius, _paint);
+      _paint
+        ..blendMode = BlendMode.srcOver
+        ..color = accent.withValues(alpha: accent.a * active);
+      canvas.drawCircle(center, thumbRadius, _paint);
+      canvas.restore();
     }
+  }
 
-    final playedPaint = fade(accent);
-    final bufferedPaint = fade(accent.withValues(alpha: 0.5));
-    final restPaint = fade(trackColor.withValues(alpha: trackColor.a * 1.6));
-    final glowPath = Path();
-    for (var i = 0; i < count; i++) {
-      // Taper both ends so the waveform reads as a lens-shaped envelope.
-      final edge = (math.min(i, count - 1 - i) / (count * 0.08)).clamp(
-        0.0,
-        1.0,
-      );
-      final taper = 0.35 + 0.65 * edge * edge * (3 - 2 * edge);
-      final half = math.max(
-        barWidth / 2,
-        maxHalf * (0.04 + smoothed[i] * 0.96) * taper,
-      );
-      final x = slot * (i + 0.5);
-      final played = x <= playedX;
-      final paint = played
-          ? playedPaint
-          : x <= bufferedX
-          ? bufferedPaint
-          : restPaint;
-      final bar = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(x, center),
-          width: barWidth,
-          height: half * 2,
-        ),
-        Radius.circular(barWidth / 2),
-      );
-      if (played && glow) glowPath.addRRect(bar);
-      canvas.drawRRect(bar, paint);
-    }
-
-    // Soft bloom under the played part. Drawn after the bars with a low alpha
-    // so it only lifts the colour instead of smearing the shape.
-    if (glow && playedX > 0) {
-      canvas.drawPath(
-        glowPath,
-        Paint()
-          ..color = accent.withValues(alpha: 0.35)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-      );
-    }
-
-    // Playhead: a tall line that fades out at both ends, with a small bright
-    // core that grows on hover/drag.
-    final active = hovering || dragging;
-    final head = Rect.fromLTRB(
-      playedX - 1,
-      center - maxHalf,
-      playedX + 1,
-      center + maxHalf,
+  /// Static full-song waveform pooled evenly across [size.width], clipped at
+  /// [playedX] so progress sweeps smoothly across each bar without jitter.
+  void _paintWaveform(
+    Canvas canvas,
+    Size size,
+    List<double> envelope,
+    double playedX,
+    double buffered,
+  ) {
+    const barWidth = 3.0;
+    const minGap = 2.5;
+    const minHeight = 4.0;
+    final centerY = size.height / 2;
+    final maxHeight = math.max(minHeight, size.height - 8.0);
+    final count = ((size.width + minGap) / (barWidth + minGap)).floor().clamp(
+      12,
+      140,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(head, const Radius.circular(1)),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            accent.withValues(alpha: 0),
-            accent,
-            accent.withValues(alpha: 0),
-          ],
-        ).createShader(head),
-    );
-    canvas.drawCircle(
-      Offset(playedX, center),
-      active ? 4.0 : 2.6,
-      Paint()..color = accent,
-    );
+    final step = count > 1 ? (size.width - barWidth) / (count - 1) : 0.0;
+    const radius = Radius.circular(barWidth / 2);
+    final bufferedX = size.width * buffered;
+
+    double levelForBar(int i) {
+      final start = (i * envelope.length / count).floor();
+      final end = math.max(start + 1, ((i + 1) * envelope.length / count).ceil());
+      var sum = 0.0;
+      var n = 0;
+      for (var k = start; k < end && k < envelope.length; k++) {
+        sum += envelope[k];
+        n++;
+      }
+      return n == 0 ? 0.0 : sum / n;
+    }
+
+    void drawPass(Color color) {
+      _paint.color = color;
+      for (var i = 0; i < count; i++) {
+        final x = i * step;
+        final level = levelForBar(i);
+        final h = minHeight + (maxHeight - minHeight) * level;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, centerY - h / 2, barWidth, h),
+            radius,
+          ),
+          _paint,
+        );
+      }
+    }
+
+    drawPass(trackColor);
+
+    if (bufferedX > playedX) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(playedX, 0, bufferedX - playedX, size.height));
+      drawPass(
+        trackColor.withValues(alpha: math.min(1, trackColor.a * 1.6)),
+      );
+      canvas.restore();
+    }
+
+    if (playedX > 0) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, playedX, size.height));
+      drawPass(accent);
+      canvas.restore();
+    }
   }
 
   @override
   bool shouldRepaint(_SeekBarPainter old) =>
-      old.fraction != fraction ||
-      old.buffered != buffered ||
       old.accent != accent ||
       old.compact != compact ||
       old.dragging != dragging ||
       old.hovering != hovering ||
       old.trackColor != trackColor ||
       old.spectrum != spectrum ||
-      old.spectrumValues != spectrumValues ||
       old.glow != glow ||
       old.edge != edge ||
+      old.active != active ||
       old.thumb != thumb;
 }
 
@@ -610,11 +630,6 @@ String remainingLabel(Duration remaining) =>
 final _shapedSpectra = Expando<List<double>>('shapedSpectrum');
 
 /// Stretches the engine's envelope so the bar has real hills and valleys.
-///
-/// The bytes arrive already normalised, but loud masters still sit in a
-/// narrow band near the top. Re-spreading between the 8th and 96th percentile
-/// and then applying a >1 curve pushes the quiet parts down and lets the
-/// drums and choruses stand tall. Cached per list since it runs every frame.
 List<double> _shapeSpectrum(List<int> values) {
   final cached = _shapedSpectra[values];
   if (cached != null) return cached;
@@ -623,7 +638,7 @@ List<double> _shapeSpectrum(List<int> values) {
   final low = at(0.08).toDouble();
   final spread = math.max(1.0, at(0.96) - low);
   final shaped = List<double>.unmodifiable(
-    values.map((v) => math.pow(((v - low) / spread).clamp(0.0, 1.0), 1.7)),
+    values.map((v) => math.pow(((v - low) / spread).clamp(0.0, 1.0), 1.2)),
   );
   _shapedSpectra[values] = shaped;
   return shaped;

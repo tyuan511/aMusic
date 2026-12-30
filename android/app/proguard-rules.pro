@@ -6,18 +6,22 @@
 -keep class io.flutter.embedding.** { *; }
 -keep class com.tangge.amusic.** { *; }
 -keep class com.tangge.amusic_engine.** { *; }
+-dontwarn com.google.android.play.core.**
 
 # Keep native JNI/FFI entrypoints intact
 -keepclasseswithmembernames class * {
     native <methods>;
 }
 
-# just_audio / just_audio_background / audio_service / Media3
--keep class com.ryanheise.** { *; }
--keep class androidx.media3.** { *; }
+# audio_service / audio_session (media notification & audio focus).
+# just_audio's ExoPlayer / Media3 backend is never used because AmusicJustAudio
+# handles all audio in Rust, so allow R8 to strip unused Media3 classes.
+-keep class com.ryanheise.audioservice.** { *; }
+-keep class com.ryanheise.audio_session.** { *; }
 -keep class androidx.media.** { *; }
 -keep class android.support.v4.media.** { *; }
 -dontwarn androidx.media3.**
+-dontwarn com.ryanheise.just_audio.**
 
 # Plugins invoked via reflection / method channels
 -keep class com.baseflow.permissionhandler.** { *; }

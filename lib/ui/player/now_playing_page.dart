@@ -15,7 +15,7 @@ import '../eq/equalizer_sheet.dart';
 import '../shortcuts.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/island_toast.dart';
+import '../widgets/like_button.dart';
 import '../widgets/kit.dart';
 import '../widgets/motion.dart';
 import '../widgets/seek_bar.dart';
@@ -325,21 +325,9 @@ class _NowPlayingPageState extends State<NowPlayingPage>
                     delay: 0.16,
                     offset: const Offset(36, 0),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ChipBar<PlayerPanel>(
-                          values: const [
-                            PlayerPanel.lyrics,
-                            PlayerPanel.queue,
-                          ],
-                          selected: panel,
-                          dense: true,
-                          padding: EdgeInsets.zero,
-                          labelOf: (panel) => switch (panel) {
-                            PlayerPanel.queue => '播放队列',
-                            _ => '歌词',
-                          },
-                          onSelected: _select,
-                        ),
+                        _PanelTabs(selected: panel, onSelected: _select),
                         const SizedBox(height: 12),
                         Expanded(
                           child: AnimatedSwitcher(
@@ -388,6 +376,68 @@ class _NowPlayingPageState extends State<NowPlayingPage>
 
 // ------------------------------------------------------------------ header
 
+/// 歌词 / 播放队列 switch of the wide player: plain labels with a short
+/// underline under the active one, quieter than chips over the album colours.
+class _PanelTabs extends StatelessWidget {
+  const _PanelTabs({required this.selected, required this.onSelected});
+
+  final PlayerPanel selected;
+  final ValueChanged<PlayerPanel> onSelected;
+
+  static const List<(PlayerPanel, String)> _tabs = [
+    (PlayerPanel.lyrics, '歌词'),
+    (PlayerPanel.queue, '播放队列'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.playerInk;
+    return Row(
+      children: [
+        for (final (panel, label) in _tabs)
+          Padding(
+            padding: const EdgeInsets.only(right: 24),
+            child: Pressable(
+              onTap: () => onSelected(panel),
+              pressedScale: 0.96,
+              semanticLabel: label,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: AppMotion.quick,
+                      style: TextStyle(
+                        color: ink.withValues(
+                          alpha: panel == selected ? 1 : 0.5,
+                        ),
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      child: Text(label),
+                    ),
+                    const SizedBox(height: 6),
+                    AnimatedContainer(
+                      duration: AppMotion.standard,
+                      curve: AppMotion.enter,
+                      width: panel == selected ? 18 : 0,
+                      height: 2.5,
+                      decoration: BoxDecoration(
+                        color: ink,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
   const _Header({required this.song, this.title});
 
@@ -423,43 +473,6 @@ class _Header extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _LikeAction extends StatelessWidget {
-  const _LikeAction({required this.song});
-
-  final Song? song;
-
-  @override
-  Widget build(BuildContext context) {
-    final song = this.song;
-    return ValueListenableBuilder(
-      valueListenable: app.library.likedIds,
-      builder: (context, liked, _) {
-        final isLiked = song != null && liked.contains(song.id);
-        return _IconAction(
-          icon: AppIcons.favorite,
-          filled: isLiked,
-          tooltip: isLiked ? '取消喜欢' : '喜欢',
-          color: isLiked ? const Color(0xFFFF5C8A) : null,
-          onTap: song == null || song.id <= 0
-              ? null
-              : () async {
-                  final ok = await app.library.toggleLike(
-                    song.id,
-                    like: !isLiked,
-                  );
-                  if (!ok) {
-                    showIslandToast(
-                      '操作失败，请先登录',
-                      tone: IslandToastTone.error,
-                    );
-                  }
-                },
-        );
-      },
     );
   }
 }
@@ -1013,20 +1026,24 @@ class _Transport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.surfaces;
+    final ink = context.playerInk;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Ink on the album colours (like the title), not the brand red: the
+        // track is texture, the play button stays the one accent.
         SeekBar(
-          color: s.lime,
-          height: 36,
-          trackColor: context.playerInk.withValues(alpha: 0.2),
+          color: ink.withValues(alpha: 0.94),
+          height: 34,
+          trackColor: ink.withValues(alpha: 0.2),
           spectrum: true,
         ),
+        const SizedBox(height: 4),
         SeekTimeRow(
           style: TextStyle(
-            color: context.playerInk.withValues(alpha: 0.6),
-            fontSize: 12,
+            color: ink.withValues(alpha: 0.5),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
@@ -1122,8 +1139,14 @@ class _SecondaryActions extends StatelessWidget {
     // Every slot is a fixed 40pt box and the gaps are equal, so the icons sit
     // on an even grid whatever the speed label or countdown chip shows.
     return Center(
-      child: ConstrainedBox(
+      child: Container(
         constraints: const BoxConstraints(maxWidth: 344),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: context.playerInk.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
+          border: Border.all(color: context.playerInk.withValues(alpha: 0.06)),
+        ),
         // The countdown chip is added only while it runs: an empty child would
         // still get its own gap from spaceBetween.
         child: ValueListenableBuilder(
@@ -1145,7 +1168,13 @@ class _SecondaryActions extends StatelessWidget {
                   ),
                 ),
               ),
-              _LikeAction(song: song),
+              LikeButton(
+                songId: song?.id ?? 0,
+                size: 22,
+                hitSize: 40,
+                color: context.playerInk.withValues(alpha: 0.78),
+                disabledColor: context.playerInk.withValues(alpha: 0.3),
+              ),
               if (remaining != null) const SleepCountdownChip(),
               const _VolumeAction(),
               ValueListenableBuilder(
@@ -1276,14 +1305,12 @@ class _IconAction extends StatelessWidget {
     required this.tooltip,
     this.onTap,
     this.color,
-    this.filled = false,
   });
 
   final AppIconData icon;
   final String tooltip;
   final VoidCallback? onTap;
   final Color? color;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -1313,10 +1340,9 @@ class _IconAction extends StatelessWidget {
                 ),
                 child: AppIcon(
                   icon,
-                  key: ValueKey((icon, filled)),
+                  key: ValueKey(icon),
                   size: 22,
                   color: fg,
-                  filled: filled,
                 ),
               ),
             ],

@@ -133,20 +133,24 @@ class AppServices {
   /// Flipped once [warmUp] finished; the router shows the splash until then.
   final ValueNotifier<bool> bootstrapped = ValueNotifier(false);
 
-  /// Restores the persisted session and playback queue. Runs off the first
-  /// frame so the splash screen is not blocked by the network.
+  /// Restores the persisted session and playback queue. Local stores finish
+  /// first so the splash dismisses immediately; network validation and audio
+  /// source preparation continue in the background without blocking launch.
   Future<void> warmUp() async {
     final snapshot = settings.readPlayback();
     try {
-      // Local stores first: restoring the queue may point at local
-      // files.
+      // Local stores first: restoring the queue may point at local files.
       await Future.wait([localLibrary.init(), recent.init()]);
-      await Future.wait([session.restore(), player.init(snapshot: snapshot)]);
-      await library.refreshLikedIds();
     } finally {
       bootstrapped.value = true;
     }
-    unawaited(updates.checkInBackground());
+    unawaited(player.init(snapshot: snapshot));
+    unawaited(
+      session.restore().then((_) => library.refreshLikedIds()),
+    );
+    if (!kDebugMode) {
+      unawaited(updates.checkInBackground());
+    }
   }
 
   void onAppPaused() => player.onAppPaused();

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/config.dart';
+import '../../services/app.dart';
 import '../../theme/app_theme.dart';
+import '../login/login_dialog.dart';
 import 'app_icon.dart';
+import 'cover_image.dart';
 import 'kit.dart';
 
 class NavDestination {
@@ -24,12 +27,7 @@ const List<NavDestination> navDestinations = [
     AppIcons.leaderboard,
     '/charts',
   ),
-  NavDestination(
-    '搜索',
-    AppIcons.search,
-    AppIcons.searchManage,
-    '/search',
-  ),
+  NavDestination('搜索', AppIcons.search, AppIcons.searchManage, '/search'),
   NavDestination(
     '我的音乐',
     AppIcons.libraryMusicOutline,
@@ -44,7 +42,12 @@ const List<NavDestination> navDestinations = [
   ),
 ];
 
-/// Desktop / tablet sidebar. Collapses to icons when the window is narrow.
+/// Desktop / tablet navigation rail. Collapses to icons when the window is
+/// narrow.
+///
+/// The active item gets a soft accent wash and a short indicator bar on its
+/// leading edge (instead of a solid accent pill), so the only solid accent on
+/// screen stays the play button. The account sits at the bottom.
 class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
@@ -53,8 +56,8 @@ class Sidebar extends StatelessWidget {
     required this.onDestinationSelected,
   });
 
-  static const double _itemHeight = 48;
-  static const double _itemGap = 6;
+  static const double _itemHeight = 46;
+  static const double _itemGap = 4;
 
   final bool expanded;
   final int selectedIndex;
@@ -66,7 +69,7 @@ class Sidebar extends StatelessWidget {
     return AnimatedContainer(
       duration: AppMotion.emphasized,
       curve: AppMotion.enter,
-      width: expanded ? 236 : 84,
+      width: expanded ? 224 : 80,
       decoration: BoxDecoration(
         color: s.sidebar,
         border: Border(right: BorderSide(color: s.hairline)),
@@ -91,14 +94,14 @@ class Sidebar extends StatelessWidget {
                     : MediaQuery.paddingOf(context).top + 18,
               ),
               _Brand(expanded: expanded),
-              const SizedBox(height: 28),
+              const SizedBox(height: 26),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: SizedBox(
                   height: navDestinations.length * (_itemHeight + _itemGap),
                   child: Stack(
                     children: [
-                      // Selection pill slides between items.
+                      // Selection wash slides between items.
                       AnimatedPositioned(
                         duration: AppMotion.emphasized,
                         curve: AppMotion.enter,
@@ -106,21 +109,7 @@ class Sidebar extends StatelessWidget {
                         left: 0,
                         right: 0,
                         height: _itemHeight,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: s.lime,
-                            borderRadius: BorderRadius.circular(
-                              AppMetrics.radiusPill,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: s.glow,
-                                blurRadius: 18,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                        ),
+                        child: const _SelectionWash(),
                       ),
                       Column(
                         children: [
@@ -142,10 +131,45 @@ class Sidebar extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              const SizedBox(height: 14),
+              _Account(
+                expanded: expanded,
+                onOpen: () => onDestinationSelected(navDestinations.length - 1),
+              ),
+              SizedBox(height: 14 + MediaQuery.paddingOf(context).bottom),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SelectionWash extends StatelessWidget {
+  const _SelectionWash();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.surfaces;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: s.accentSoft,
+        borderRadius: BorderRadius.circular(AppMetrics.radiusSm + 2),
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          width: 3.5,
+          height: 20,
+          decoration: BoxDecoration(
+            color: s.lime,
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(3),
+            ),
+            boxShadow: context.lowPerformance
+                ? null
+                : [BoxShadow(color: s.glow, blurRadius: 10)],
+          ),
+        ),
       ),
     );
   }
@@ -160,12 +184,12 @@ class _Brand extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.surfaces;
     final logo = Container(
-      width: 40,
-      height: 40,
+      width: 38,
+      height: 38,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(11),
         boxShadow: [
-          BoxShadow(color: s.glow, blurRadius: 16, offset: const Offset(0, 5)),
+          BoxShadow(color: s.glow, blurRadius: 14, offset: const Offset(0, 5)),
         ],
       ),
       child: Image.asset(
@@ -175,7 +199,7 @@ class _Brand extends StatelessWidget {
     );
     if (!expanded) return Center(child: logo);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
         children: [
           logo,
@@ -220,48 +244,44 @@ class _NavItemState extends State<_NavItem> {
     final s = context.surfaces;
     final selected = widget.selected;
     final foreground = selected
-        ? s.onLime
+        ? context.accentInk
         : (_hovering ? context.colors.onSurface : s.textSecondary);
 
     final content = AnimatedContainer(
       duration: AppMotion.standard,
       curve: AppMotion.enter,
       height: widget.height,
-      padding: EdgeInsets.symmetric(horizontal: widget.expanded ? 18 : 0),
+      padding: EdgeInsets.symmetric(horizontal: widget.expanded ? 16 : 0),
       decoration: BoxDecoration(
-        color: s.chip.withValues(alpha: !selected && _hovering ? null : 0),
-        borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
+        color: s.chip.withValues(alpha: !selected && _hovering ? 0.7 : 0),
+        borderRadius: BorderRadius.circular(AppMetrics.radiusSm + 2),
       ),
       child: Row(
         mainAxisAlignment: widget.expanded
             ? MainAxisAlignment.start
             : MainAxisAlignment.center,
         children: [
-          AnimatedScale(
-            scale: selected ? 1.08 : 1,
+          TweenAnimationBuilder<Color?>(
+            tween: ColorTween(end: foreground),
             duration: AppMotion.standard,
-            curve: AppMotion.pop,
-            child: TweenAnimationBuilder<Color?>(
-              tween: ColorTween(end: foreground),
-              duration: AppMotion.standard,
-              builder: (context, color, _) => AppIcon(
-                selected
-                    ? widget.destination.selectedIcon
-                    : widget.destination.icon,
-                size: 22,
-                color: color,
-                strokeWidth: selected ? 2.1 : 1.65,
-              ),
+            builder: (context, color, _) => AppIcon(
+              selected
+                  ? widget.destination.selectedIcon
+                  : widget.destination.icon,
+              size: 21,
+              color: color,
+              strokeWidth: selected ? 2.0 : 1.65,
             ),
           ),
           if (widget.expanded) ...[
-            const SizedBox(width: 14),
+            const SizedBox(width: 13),
             Flexible(
               child: AnimatedDefaultTextStyle(
                 duration: AppMotion.standard,
                 style: context.text.bodyLarge!.copyWith(
                   color: foreground,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 15,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
                 child: Text(
                   widget.destination.label,
@@ -282,11 +302,117 @@ class _NavItemState extends State<_NavItem> {
         message: widget.expanded ? '' : widget.destination.label,
         child: Pressable(
           onTap: widget.onTap,
-          pressedScale: 0.96,
+          pressedScale: 0.97,
           semanticLabel: widget.destination.label,
           child: content,
         ),
       ),
+    );
+  }
+}
+
+/// Avatar (and name when expanded) at the foot of the rail: signs in when
+/// signed out, opens settings otherwise.
+class _Account extends StatelessWidget {
+  const _Account({required this.expanded, required this.onOpen});
+
+  final bool expanded;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.surfaces;
+    return ValueListenableBuilder(
+      valueListenable: app.session,
+      builder: (context, session, _) {
+        final profile = session.profile;
+        final avatar = Container(
+          width: 36,
+          height: 36,
+          padding: const EdgeInsets.all(1.5),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: s.outline),
+          child: profile?.avatarUrl == null
+              ? CircleAvatar(
+                  backgroundColor: s.chip,
+                  child: AppIcon(
+                    AppIcons.person,
+                    size: 18,
+                    color: s.textSecondary,
+                  ),
+                )
+              : CoverImage(
+                  url: profile!.avatarUrl,
+                  size: 96,
+                  width: 33,
+                  height: 33,
+                  radius: 16.5,
+                ),
+        );
+        final title = profile == null ? '登录网易云' : profile.nickname;
+        final subtitle = profile == null
+            ? '同步歌单与红心'
+            : (profile.vipCompactLabel ?? '已登录');
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            children: [
+              Divider(color: s.hairline, height: 1),
+              const SizedBox(height: 12),
+              Tooltip(
+                message: expanded ? '' : title,
+                child: Pressable(
+                  pressedScale: 0.97,
+                  semanticLabel: title,
+                  onTap: () =>
+                      profile == null ? showLoginDialog(context) : onOpen(),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: expanded ? 6 : 0,
+                      vertical: 2,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: expanded
+                          ? MainAxisAlignment.start
+                          : MainAxisAlignment.center,
+                      children: [
+                        avatar,
+                        if (expanded) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.text.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.text.bodySmall?.copyWith(
+                                    color: s.textTertiary,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

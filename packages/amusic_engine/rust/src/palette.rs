@@ -1,10 +1,10 @@
 //! Cover colours: a Material-style palette (dominant, vibrant, muted, light and
-//! dark variants) from a small median-cut quantisation of the picture.
+//! dark variants) from a fast flat-array median-cut quantisation of RGBA pixels.
+//!
+//! Decoding happens on the Flutter side via its built-in native codec
+//! (`ui.instantiateImageCodec(..., targetWidth: 112)`), eliminating duplicate
+//! JPEG/PNG/WebP/ICC decoders from the Rust binary.
 
-use image::imageops::FilterType;
-
-/// The picture is shrunk to this edge before quantising.
-const SAMPLE_EDGE: u32 = 112;
 const MAX_COLORS: usize = 16;
 
 #[derive(Clone, Copy, Debug)]
@@ -107,20 +107,32 @@ fn pick(swatches: &[Swatch], taken: &mut Vec<[u8; 3]>, max_pop: f32, t: &Target)
     Some(swatch)
 }
 
-/// Median cut over a 5-bit-per-channel histogram.
-fn quantize(pixels: &[[u8; 3]]) -> Vec<Swatch> {
-    let mut hist = std::collections::HashMap::<u16, u32>::new();
-    for p in pixels {
-        let key = u16::from(p[0] >> 3) << 10 | u16::from(p[1] >> 3) << 5 | u16::from(p[2] >> 3);
-        *hist.entry(key).or_default() += 1;
+/// Median cut over a flat 5-bit-per-channel histogram (O(1) direct indexing,
+/// zero hashing).
+fn quantize_rgba(rgba: &[u8]) -> Vec<Swatch> {
+    let mut hist = vec![0u32; 32768];
+    let mut non_empty = false;
+    for p in rgba.chunks_exact(4) {
+        if p[3] < 128 {
+            continue;
+        }
+        let key = ((p[0] as usize >> 3) << 10) | ((p[1] as usize >> 3) << 5) | (p[2] as usize >> 3);
+        hist[key] += 1;
+        non_empty = true;
     }
-    let mut colors: Vec<(u16, u32)> = hist.into_iter().collect();
-    colors.sort_unstable();
+    if !non_empty {
+        return Vec::new();
+    }
+    let mut colors: Vec<(u16, u32)> = Vec::with_capacity(512);
+    for (key, &count) in hist.iter().enumerate() {
+        if count > 0 {
+            colors.push((key as u16, count));
+        }
+    }
     let channel = |key: u16, c: usize| ((key >> (10 - 5 * c)) & 31) as u8;
 
     let mut boxes: Vec<Vec<(u16, u32)>> = vec![colors];
     while boxes.len() < MAX_COLORS {
-        // Split the box with the largest population that still has two colours.
         let Some((idx, _)) = boxes
             .iter()
             .enumerate()
@@ -163,7 +175,6 @@ fn quantize(pixels: &[[u8; 3]]) -> Vec<Swatch> {
                     .iter()
                     .map(|&(k, n)| u64::from(channel(k, c)) * u64::from(n))
                     .sum();
-                // Back from 5 bits to 8, centred in the bucket.
                 (((sum as f64 / f64::from(pop)) * 8.0) + 4.0)
                     .round()
                     .min(255.0) as u8
@@ -180,23 +191,15 @@ fn quantize(pixels: &[[u8; 3]]) -> Vec<Swatch> {
     out
 }
 
-pub fn extract(encoded: &[u8]) -> Option<Palette> {
-    let img = image::load_from_memory(encoded).ok()?;
-    let img = if img.width().max(img.height()) > SAMPLE_EDGE {
-        img.resize(SAMPLE_EDGE, SAMPLE_EDGE, FilterType::Triangle)
-    } else {
-        img
-    };
-    let rgba = img.to_rgba8();
-    let pixels: Vec<[u8; 3]> = rgba
-        .pixels()
-        .filter(|p| p[3] >= 128)
-        .map(|p| [p[0], p[1], p[2]])
-        .collect();
-    if pixels.is_empty() {
+/// Extracts a palette from raw 8-bit RGBA pixels (`len` must be a multiple of 4).
+pub fn extract_rgba(rgba: &[u8]) -> Option<Palette> {
+    if rgba.len() < 4 {
         return None;
     }
-    let swatches = quantize(&pixels);
+    let swatches = quantize_rgba(rgba);
+    if swatches.is_empty() {
+        return None;
+    }
     let usable: Vec<Swatch> = swatches
         .iter()
         .copied()
@@ -234,16 +237,20 @@ pub fn extract(encoded: &[u8]) -> Option<Palette> {
 mod tests {
     use super::*;
 
-    fn png(pixels: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
-        let img = image::RgbImage::from_fn(60, 60, |x, y| image::Rgb(pixels(x, y)));
-        let mut out = std::io::Cursor::new(Vec::new());
-        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
-        out.into_inner()
+    fn rgba_grid(pixels: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(60 * 60 * 4);
+        for y in 0..60 {
+            for x in 0..60 {
+                let [r, g, b] = pixels(x, y);
+                out.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        out
     }
 
     #[test]
     fn saturated_picture_has_a_vibrant_swatch_near_its_colour() {
-        let p = extract(&png(|_, _| [30, 90, 220])).unwrap();
+        let p = extract_rgba(&rgba_grid(|_, _| [30, 90, 220])).unwrap();
         let v = p.vibrant.expect("vibrant");
         assert!(v.rgb[2] > 180 && v.rgb[0] < 80, "{:?}", v.rgb);
         assert_eq!(p.dominant.unwrap().rgb, v.rgb);
@@ -251,7 +258,7 @@ mod tests {
 
     #[test]
     fn two_tone_picture_yields_both_colours() {
-        let p = extract(&png(
+        let p = extract_rgba(&rgba_grid(
             |x, _| if x < 30 { [220, 40, 60] } else { [20, 60, 200] },
         ))
         .unwrap();
@@ -259,11 +266,11 @@ mod tests {
     }
 
     #[test]
-    fn white_or_garbage_gives_no_vibrant() {
-        assert!(extract(&png(|_, _| [255, 255, 255]))
+    fn white_or_empty_gives_no_vibrant() {
+        assert!(extract_rgba(&rgba_grid(|_, _| [255, 255, 255]))
             .unwrap()
             .vibrant
             .is_none());
-        assert!(extract(b"not an image").is_none());
+        assert!(extract_rgba(&[]).is_none());
     }
 }

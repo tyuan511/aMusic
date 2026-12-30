@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,13 +5,7 @@ import 'package:amusic_engine/amusic_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('weapi is deterministic for a given secret', () {
-    final secret = Uint8List.fromList(utf8.encode('aB3dE5gH7jK9mN1p'));
-    final a = AmusicTools.instance.weapi('{}', secret);
-    final b = AmusicTools.instance.weapi('{}', secret);
-    expect(a.params, b.params);
-    expect(a.encSecKey, b.encSecKey);
-  });
+  TestWidgetsFlutterBinding.ensureInitialized();
 
   test('cover palette finds the colour of a red picture', () async {
     final bytes = File('test/system/data/cover.jpg').readAsBytesSync();

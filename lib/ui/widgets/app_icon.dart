@@ -1,142 +1,41 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart' show CupertinoDynamicColor;
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:hugeicons/hugeicons.dart';
 
-/// Canonical icon payload type used across the app (matches HugeIcons data).
-typedef AppIconData = List<List<dynamic>>;
+import 'app_icon_data.dart';
 
-/// Semantic catalog of every icon used in aMusic, backed by HugeIcons
-/// (`strokeRounded` style).
-///
-/// Centralising icon references here keeps tree-shaking effective and ensures
-/// consistent visual language across mobile, tablet, and desktop surfaces.
-class AppIcons {
-  AppIcons._();
+export 'app_icon_data.dart' show AppIconData, AppIcons;
 
-  // Navigation & actions
-  static const AppIconData add = HugeIcons.strokeRoundedAdd01;
-  static const AppIconData arrowBack = HugeIcons.strokeRoundedArrowLeft02;
-  static const AppIconData check = HugeIcons.strokeRoundedTick02;
-  static const AppIconData checkCircle =
-      HugeIcons.strokeRoundedCheckmarkCircle02;
-  static const AppIconData chevronDown = HugeIcons.strokeRoundedArrowDown01;
-  static const AppIconData chevronRight = HugeIcons.strokeRoundedArrowRight01;
-  static const AppIconData close = HugeIcons.strokeRoundedCancel01;
-  static const AppIconData dragHandle =
-      HugeIcons.strokeRoundedDragDropHorizontal;
-  static const AppIconData edit = HugeIcons.strokeRoundedPencilEdit02;
-  static const AppIconData home = HugeIcons.strokeRoundedHome01;
-  static const AppIconData homeOutline = HugeIcons.strokeRoundedHome01;
-  static const AppIconData leaderboard = HugeIcons.strokeRoundedRanking;
-  static const AppIconData leaderboardOutline = HugeIcons.strokeRoundedRanking;
-  static const AppIconData libraryMusic =
-      HugeIcons.strokeRoundedMusicNoteSquare02;
-  static const AppIconData libraryMusicOutline =
-      HugeIcons.strokeRoundedMusicNoteSquare02;
-  static const AppIconData menu = HugeIcons.strokeRoundedMenu01;
-  static const AppIconData moreHoriz = HugeIcons.strokeRoundedMoreHorizontal;
-  static const AppIconData openInNew = HugeIcons.strokeRoundedLinkSquare02;
-  static const AppIconData refresh = HugeIcons.strokeRoundedRefresh;
-  static const AppIconData search = HugeIcons.strokeRoundedSearch01;
-  static const AppIconData searchManage = HugeIcons.strokeRoundedSearchList01;
-  static const AppIconData searchOff = HugeIcons.strokeRoundedSearchRemove;
-  static const AppIconData settings = HugeIcons.strokeRoundedSettings01;
-  static const AppIconData settingsOutline = HugeIcons.strokeRoundedSettings01;
-  static const AppIconData sort = HugeIcons.strokeRoundedSorting05;
-  static const AppIconData unfoldMore = HugeIcons.strokeRoundedUnfoldMore;
+/// One decoded sub-path of an [AppIconData].
+class _DecodedShape {
+  const _DecodedShape(
+    this.path, {
+    required this.closed,
+    required this.squareCap,
+  });
 
-  // Playback & audio
-  static const AppIconData album = HugeIcons.strokeRoundedCd;
-  static const AppIconData equalizer = HugeIcons.strokeRoundedSlidersVertical;
-  static const AppIconData graphicEq = HugeIcons.strokeRoundedAudioWave01;
-  static const AppIconData lyrics = HugeIcons.strokeRoundedQuoteDown;
-  static const AppIconData musicNote = HugeIcons.strokeRoundedMusicNote03;
-  static const AppIconData musicOff = HugeIcons.strokeRoundedVolumeMute02;
-  static const AppIconData pause = HugeIcons.strokeRoundedPause;
-  static const AppIconData play = HugeIcons.strokeRoundedPlay;
-  static const AppIconData playlistAdd = HugeIcons.strokeRoundedAddToList;
-  static const AppIconData playlistPlay = HugeIcons.strokeRoundedListMusic;
-  static const AppIconData playlistRemove =
-      HugeIcons.strokeRoundedPlaylist03;
-  static const AppIconData queueMusic = HugeIcons.strokeRoundedPlaylist03;
-  static const AppIconData radio = HugeIcons.strokeRoundedRadio;
-  static const AppIconData repeat = HugeIcons.strokeRoundedRepeat;
-  static const AppIconData repeatOne = HugeIcons.strokeRoundedRepeatOne01;
-  static const AppIconData shuffle = HugeIcons.strokeRoundedShuffle;
-  static const AppIconData skipNext = HugeIcons.strokeRoundedNext;
-  static const AppIconData skipPrevious = HugeIcons.strokeRoundedPrevious;
-  static const AppIconData speed = HugeIcons.strokeRoundedDashboardSpeed01;
-  static const AppIconData volumeDown = HugeIcons.strokeRoundedVolumeLow;
-  static const AppIconData volumeOff = HugeIcons.strokeRoundedVolumeOff;
-  static const AppIconData volumeUp = HugeIcons.strokeRoundedVolumeHigh;
-
-  // Social, reactions & sharing
-  static const AppIconData chatBubble = HugeIcons.strokeRoundedComment01;
-  static const AppIconData copy = HugeIcons.strokeRoundedCopy01;
-  static const AppIconData favorite = HugeIcons.strokeRoundedFavourite;
-  static const AppIconData fire = HugeIcons.strokeRoundedFire;
-  static const AppIconData heartBroken = HugeIcons.strokeRoundedHeartbreak;
-  static const AppIconData image = HugeIcons.strokeRoundedImage02;
-  static const AppIconData link = HugeIcons.strokeRoundedLink01;
-  static const AppIconData linkOff = HugeIcons.strokeRoundedUnlink02;
-  static const AppIconData paste = HugeIcons.strokeRoundedClipboard;
-  static const AppIconData reply = HugeIcons.strokeRoundedArrowTurnBackward;
-  static const AppIconData send = HugeIcons.strokeRoundedSent;
-  static const AppIconData thumbDown = HugeIcons.strokeRoundedThumbsDown;
-  static const AppIconData thumbUp = HugeIcons.strokeRoundedThumbsUp;
-
-  // Library, files & folders
-  static const AppIconData createFolder = HugeIcons.strokeRoundedFolderAdd;
-  static const AppIconData delete = HugeIcons.strokeRoundedDelete02;
-  static const AppIconData deleteSweep = HugeIcons.strokeRoundedClean;
-  static const AppIconData download = HugeIcons.strokeRoundedDownload04;
-  static const AppIconData fileOpen = HugeIcons.strokeRoundedFileAudio;
-  static const AppIconData folder = HugeIcons.strokeRoundedFolder01;
-  static const AppIconData folderOpen = HugeIcons.strokeRoundedFolderOpen;
-  static const AppIconData history = HugeIcons.strokeRoundedClock04;
-  static const AppIconData inbox = HugeIcons.strokeRoundedInbox;
-  static const AppIconData libraryAdd = HugeIcons.strokeRoundedAddToList;
-  static const AppIconData notes = HugeIcons.strokeRoundedNote01;
-  static const AppIconData radar = HugeIcons.strokeRoundedRadar01;
-  static const AppIconData removeCircle = HugeIcons.strokeRoundedRemoveCircle;
-  static const AppIconData storage = HugeIcons.strokeRoundedHardDrive;
-  static const AppIconData today = HugeIcons.strokeRoundedCalendar03;
-
-  // Account, security & status
-  static const AppIconData bedtime = HugeIcons.strokeRoundedMoon02;
-  static const AppIconData cloudOff = HugeIcons.strokeRoundedCloudOff;
-  static const AppIconData errorOutline = HugeIcons.strokeRoundedAlertCircle;
-  static const AppIconData exploreOff = HugeIcons.strokeRoundedCompass01;
-  static const AppIconData infoOutline =
-      HugeIcons.strokeRoundedInformationCircle;
-  static const AppIconData installDesktop =
-      HugeIcons.strokeRoundedInstallingUpdates01;
-  static const AppIconData lock = HugeIcons.strokeRoundedLockPassword;
-  static const AppIconData login = HugeIcons.strokeRoundedLogin03;
-  static const AppIconData myLocation = HugeIcons.strokeRoundedGps01;
-  static const AppIconData palette = HugeIcons.strokeRoundedPaintBoard;
-  static const AppIconData person = HugeIcons.strokeRoundedUser;
-  static const AppIconData phone = HugeIcons.strokeRoundedSmartPhone01;
-  static const AppIconData qrCode = HugeIcons.strokeRoundedQrCode;
-  static const AppIconData rocket = HugeIcons.strokeRoundedRocket01;
-  static const AppIconData sms = HugeIcons.strokeRoundedMessage01;
-  static const AppIconData systemUpdate =
-      HugeIcons.strokeRoundedSystemUpdate01;
-  static const AppIconData timerOff = HugeIcons.strokeRoundedTimerOff;
-  static const AppIconData visibility = HugeIcons.strokeRoundedView;
-  static const AppIconData visibilityOff = HugeIcons.strokeRoundedViewOffSlash;
-  static const AppIconData wifiError = HugeIcons.strokeRoundedWifiError01;
+  final ui.Path path;
+  final bool closed;
+  final bool squareCap;
 }
 
-/// High-performance HugeIcons renderer with static SVG caching and GPU color
-/// tinting.
+/// Decoded vector glyph cached across all [AppIcon] instances.
+class DecodedIconGlyph {
+  const DecodedIconGlyph(this._shapes);
+
+  final List<_DecodedShape> _shapes;
+
+  bool get hasClosedShape => _shapes.any((s) => s.closed);
+}
+
+/// High-performance native vector icon renderer with static [ui.Path] caching
+/// and direct GPU [Canvas.drawPath] painting.
 ///
-/// Unlike default `HugeIcon`, which bakes hex colors into a fresh SVG string
-/// per instance, [AppIcon] caches a monochrome (`#000000`) base SVG string
-/// keyed by `(identityHashCode(icon), strokeWidth, filled)` and tints it via
-/// [ColorFilter.mode]. Every row in a long list shares the exact same parsed
-/// vector picture in `flutter_svg`'s cache.
+/// Replaces runtime SVG XML serialization/parsing and `ColorFilter.mode`
+/// offscreen layers with pre-compiled binary path commands on a 24x24 viewBox.
 class AppIcon extends StatelessWidget {
   const AppIcon(
     this.icon, {
@@ -160,124 +59,92 @@ class AppIcon extends StatelessWidget {
   final String? semanticLabel;
   final bool matchTextDirection;
 
-  static final RegExp _upperCase = RegExp(r'[A-Z]');
-  static final Map<(int, double, bool), String> _svgCache = {};
+  static const int _opMoveTo = 0;
+  static const int _opLineTo = 1;
+  static const int _opCubicTo = 2;
+  static const int _opClose = 3;
+  static const int _opCircle = 4;
+  static const int _opEndPath = 5;
 
-  /// Returns the cached monochrome SVG string for [icon].
-  @visibleForTesting
-  static String baseSvgFor(
-    AppIconData icon, {
-    double strokeWidth = 1.75,
-    bool filled = false,
-  }) {
-    final key = (identityHashCode(icon), strokeWidth, filled);
-    return _svgCache.putIfAbsent(
-      key,
-      () => _serializeSvg(icon, strokeWidth: strokeWidth, filled: filled),
-    );
-  }
+  static final Map<int, DecodedIconGlyph> _glyphCache = {};
 
-  /// Number of distinct base SVGs currently cached in memory.
-  @visibleForTesting
-  static int get cachedSvgCount => _svgCache.length;
+  static DecodedIconGlyph _decode(AppIconData icon) {
+    final cached = _glyphCache[icon.id];
+    if (cached != null) return cached;
 
-  /// Clears the static SVG string cache (tests only).
-  @visibleForTesting
-  static void clearSvgCache() => _svgCache.clear();
+    final bytes = base64Decode(icon.b64);
+    final view = ByteData.sublistView(bytes);
+    final shapes = <_DecodedShape>[];
+    var path = ui.Path();
+    var hasOps = false;
+    var offset = 0;
 
-  static bool _isClosedShape(String tagName, Map<String, dynamic> attrs) {
-    if (tagName == 'circle' ||
-        tagName == 'ellipse' ||
-        tagName == 'rect' ||
-        tagName == 'polygon') {
-      return true;
-    }
-    if (tagName == 'path') {
-      final d = attrs['d'];
-      if (d is String) {
-        final trimmed = d.trimRight();
-        return trimmed.endsWith('Z') || trimmed.endsWith('z');
-      }
-    }
-    return false;
-  }
+    double q(int pos) => view.getInt16(pos, Endian.little) * 0.001;
 
-  static String _serializeSvg(
-    AppIconData icon, {
-    required double strokeWidth,
-    required bool filled,
-  }) {
-    final buffer = StringBuffer(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">',
-    );
-    String? openGroup;
-
-    for (final element in icon) {
-      if (element.length < 2) continue;
-      final tagName = element[0] as String;
-      final attributes = element[1] as Map<String, dynamic>;
-      final group = attributes['group'] as String?;
-
-      if (group != openGroup) {
-        if (openGroup != null) buffer.write('</g>');
-        if (group != null) {
-          final groupOpacity = attributes['opacity'];
-          buffer.write(
-            groupOpacity == null ? '<g>' : '<g opacity="$groupOpacity">',
+    while (offset < bytes.length) {
+      final op = bytes[offset++];
+      switch (op) {
+        case _opMoveTo:
+          path.moveTo(q(offset), q(offset + 2));
+          offset += 4;
+          hasOps = true;
+        case _opLineTo:
+          path.lineTo(q(offset), q(offset + 2));
+          offset += 4;
+          hasOps = true;
+        case _opCubicTo:
+          path.cubicTo(
+            q(offset),
+            q(offset + 2),
+            q(offset + 4),
+            q(offset + 6),
+            q(offset + 8),
+            q(offset + 10),
           );
-        }
-        openGroup = group;
-      }
-
-      buffer.write('<$tagName');
-
-      var hasExplicitFill = false;
-      var hasExplicitStrokeWidth = false;
-
-      for (final entry in attributes.entries) {
-        final key = entry.key;
-        final value = entry.value;
-        if (key == 'key' || key == 'group') continue;
-        if (key == 'opacity' && group != null) continue;
-
-        var finalValue = value.toString();
-        if (key == 'stroke' && value == 'currentColor') {
-          finalValue = '#000000';
-        } else if (key == 'fill') {
-          hasExplicitFill = true;
-          if (value == 'currentColor') {
-            finalValue = '#000000';
-          } else if (filled &&
-              value == 'none' &&
-              _isClosedShape(tagName, attributes)) {
-            finalValue = '#000000';
+          offset += 12;
+          hasOps = true;
+        case _opClose:
+          path.close();
+          hasOps = true;
+        case _opCircle:
+          final cx = q(offset);
+          final cy = q(offset + 2);
+          final r = q(offset + 4);
+          offset += 6;
+          path.addOval(Rect.fromCircle(center: Offset(cx, cy), radius: r));
+          hasOps = true;
+        case _opEndPath:
+          final flags = bytes[offset++];
+          if (hasOps) {
+            shapes.add(
+              _DecodedShape(
+                path,
+                closed: (flags & 1) != 0,
+                squareCap: (flags & 2) != 0,
+              ),
+            );
+            path = ui.Path();
+            hasOps = false;
           }
-        } else if (key == 'strokeWidth') {
-          hasExplicitStrokeWidth = true;
-          finalValue = strokeWidth.toString();
-        }
-
-        final svgAttrName = key.replaceAllMapped(
-          _upperCase,
-          (m) => '-${m[0]!.toLowerCase()}',
-        );
-        buffer.write(' $svgAttrName="$finalValue"');
       }
-
-      if (filled && !hasExplicitFill && _isClosedShape(tagName, attributes)) {
-        buffer.write(' fill="#000000"');
-      }
-      if (!hasExplicitStrokeWidth && attributes['stroke'] != null) {
-        buffer.write(' stroke-width="$strokeWidth"');
-      }
-
-      buffer.write('/>');
     }
 
-    if (openGroup != null) buffer.write('</g>');
-    buffer.write('</svg>');
-    return buffer.toString();
+    final glyph = DecodedIconGlyph(List.unmodifiable(shapes));
+    _glyphCache[icon.id] = glyph;
+    return glyph;
   }
+
+  /// Number of distinct decoded glyphs currently cached in memory.
+  @visibleForTesting
+  static int get cachedGlyphCount => _glyphCache.length;
+
+  /// Whether [icon] has at least one closed shape eligible for [filled] mode.
+  @visibleForTesting
+  static bool hasClosedShape(AppIconData icon) => _decode(icon).hasClosedShape;
+
+  /// Clears the static decoded glyph cache (tests only).
+  @visibleForTesting
+  static void clearGlyphCache() => _glyphCache.clear();
 
   @override
   Widget build(BuildContext context) {
@@ -300,38 +167,179 @@ class AppIcon extends StatelessWidget {
       effectiveColor = CupertinoDynamicColor.resolve(effectiveColor, context);
     }
 
-    final baseSvg = baseSvgFor(
-      icon,
+    final flipHorizontal =
+        matchTextDirection && Directionality.of(context) == TextDirection.rtl;
+
+    final glyph = _decode(icon);
+    final leaf = _VectorIconLeaf(
+      glyph: glyph,
+      iconSize: effectiveSize,
+      color: effectiveColor,
       strokeWidth: strokeWidth,
       filled: filled,
+      flipHorizontal: flipHorizontal,
     );
 
-    Widget picture = SvgPicture.string(
-      baseSvg,
-      width: effectiveSize,
-      height: effectiveSize,
-      colorFilter: ColorFilter.mode(effectiveColor, BlendMode.srcIn),
-      excludeFromSemantics: semanticLabel == null,
-      semanticsLabel: semanticLabel,
-    );
+    if (semanticLabel == null) return leaf;
+    return Semantics(label: semanticLabel, child: leaf);
+  }
+}
 
-    if (matchTextDirection) {
-      final isRtl = Directionality.of(context) == TextDirection.rtl;
-      picture = Transform(
-        transform: Matrix4.diagonal3Values(isRtl ? -1.0 : 1.0, 1.0, 1.0),
-        alignment: Alignment.center,
-        transformHitTests: false,
-        child: picture,
-      );
+class _VectorIconLeaf extends LeafRenderObjectWidget {
+  const _VectorIconLeaf({
+    required this.glyph,
+    required this.iconSize,
+    required this.color,
+    required this.strokeWidth,
+    required this.filled,
+    required this.flipHorizontal,
+  });
+
+  final DecodedIconGlyph glyph;
+  final double iconSize;
+  final Color color;
+  final double strokeWidth;
+  final bool filled;
+  final bool flipHorizontal;
+
+  @override
+  RenderAppIcon createRenderObject(BuildContext context) => RenderAppIcon(
+    glyph: glyph,
+    iconSize: iconSize,
+    color: color,
+    strokeWidth: strokeWidth,
+    filled: filled,
+    flipHorizontal: flipHorizontal,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderAppIcon renderObject) {
+    renderObject
+      ..glyph = glyph
+      ..iconSize = iconSize
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..filled = filled
+      ..flipHorizontal = flipHorizontal;
+  }
+}
+
+/// Directly paints a pre-compiled 24x24 vector icon without any widget wrapper,
+/// SVG parser, or offscreen [ColorFilter] layer.
+class RenderAppIcon extends RenderBox {
+  RenderAppIcon({
+    required this._glyph,
+    required this._iconSize,
+    required this._color,
+    required this._strokeWidth,
+    required this._filled,
+    required this._flipHorizontal,
+  });
+
+  DecodedIconGlyph _glyph;
+  set glyph(DecodedIconGlyph value) {
+    if (identical(_glyph, value)) return;
+    _glyph = value;
+    markNeedsPaint();
+  }
+
+  double _iconSize;
+  double get iconSize => _iconSize;
+  set iconSize(double value) {
+    if (_iconSize == value) return;
+    _iconSize = value;
+    markNeedsLayout();
+  }
+
+  Color _color;
+  Color get color => _color;
+  set color(Color value) {
+    if (_color == value) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  double _strokeWidth;
+  double get strokeWidth => _strokeWidth;
+  set strokeWidth(double value) {
+    if (_strokeWidth == value) return;
+    _strokeWidth = value;
+    markNeedsPaint();
+  }
+
+  bool _filled;
+  bool get filled => _filled;
+  set filled(bool value) {
+    if (_filled == value) return;
+    _filled = value;
+    markNeedsPaint();
+  }
+
+  bool _flipHorizontal;
+  set flipHorizontal(bool value) {
+    if (_flipHorizontal == value) return;
+    _flipHorizontal = value;
+    markNeedsPaint();
+  }
+
+  // Reusable paints avoid per-paint allocations on hot list scrolls.
+  static final Paint _strokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeJoin = StrokeJoin.round
+    ..isAntiAlias = true;
+
+  static final Paint _fillPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
+  @override
+  bool get sizedByParent => false;
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      constraints.constrain(Size.square(_iconSize));
+
+  @override
+  void performLayout() {
+    size = constraints.constrain(Size.square(_iconSize));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_iconSize <= 0 || _color.a == 0) return;
+    final canvas = context.canvas;
+    final dx = offset.dx + (size.width - _iconSize) * 0.5;
+    final dy = offset.dy + (size.height - _iconSize) * 0.5;
+    final scale = _iconSize / 24.0;
+
+    canvas.save();
+    if (_flipHorizontal) {
+      canvas.translate(dx + _iconSize, dy);
+      canvas.scale(-scale, scale);
+    } else {
+      canvas.translate(dx, dy);
+      canvas.scale(scale, scale);
     }
 
-    // Match Flutter's Icon sizing behavior under both loose and tight parent
-    // constraints (e.g. Container(width: 40, height: 40, child: AppIcon(...))).
-    return SizedBox.square(
-      dimension: effectiveSize,
-      child: Center(
-        child: SizedBox.square(dimension: effectiveSize, child: picture),
-      ),
-    );
+    _strokePaint
+      ..color = _color
+      ..strokeWidth = _strokeWidth;
+    if (_filled) {
+      _fillPaint.color = _color;
+    }
+
+    final shapes = _glyph._shapes;
+    for (var i = 0; i < shapes.length; i++) {
+      final shape = shapes[i];
+      if (_filled && shape.closed) {
+        canvas.drawPath(shape.path, _fillPaint);
+      }
+      _strokePaint.strokeCap = shape.squareCap
+          ? StrokeCap.square
+          : StrokeCap.round;
+      canvas.drawPath(shape.path, _strokePaint);
+    }
+
+    canvas.restore();
   }
 }

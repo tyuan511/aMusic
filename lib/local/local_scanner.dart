@@ -39,7 +39,7 @@ class ScanResult {
   final bool canceled;
 }
 
-/// Walks folders for audio files and probes their tags.
+/// Walks folders for audio files and probes their tags in parallel batches.
 ///
 /// Unchanged files (same size and modification time as in [previous]) reuse
 /// their old entry, so a rescan only reads new or edited files.
@@ -60,6 +60,8 @@ class LocalScanner {
   /// Folder levels below a root that are scanned.
   static const int maxDepth = 8;
   static const int maxFiles = 5000;
+  static const int _statBatchSize = 32;
+  static const int _probeConcurrency = 4;
 
   /// Directory names never descended into (besides hidden ones).
   static const Set<String> _skippedDirs = {
@@ -95,14 +97,14 @@ class LocalScanner {
     void Function(ScanProgress progress)? onProgress,
     bool Function()? isCanceled,
   }) async {
-    final found = <String, LocalTrack>{};
+    final candidates = <(String key, File file)>[];
+    final seenKeys = <String>{};
     final unreadable = <String>[];
-    var visited = 0;
-    var probed = 0;
     var truncated = false;
     var canceled = false;
     final now = DateTime.now();
 
+    // Phase 1: discover audio files across roots.
     for (final root in roots) {
       final pending = <(Directory, int)>[(Directory(root), 0)];
       var rootReadable = true;
@@ -147,53 +149,93 @@ class LocalScanner {
           if (entity is! File || name.startsWith('.')) continue;
           if (!isAudioPath(entity.path)) continue;
           final key = pathKey(entity.path);
-          if (found.containsKey(key) || excluded.contains(key)) continue;
-          if (found.length >= maxFiles) {
+          if (excluded.contains(key) || !seenKeys.add(key)) continue;
+          if (candidates.length >= maxFiles) {
             truncated = true;
             break;
           }
-          visited++;
-          try {
-            final stat = await entity.stat();
-            final old = previous[key];
-            LocalTrack track;
-            if (old != null &&
-                !reprobeAll &&
-                old.size == stat.size &&
-                old.modified.millisecondsSinceEpoch ==
-                    stat.modified.millisecondsSinceEpoch) {
-              track = old;
-            } else {
-              probed++;
-              track = await probeTrack(
-                entity.path,
-                stat,
-                added: old?.added ?? now,
-                source: old?.source ?? LocalTrackSource.scan,
-                saveCover: saveCover,
-              );
-            }
-            found[key] = track;
-          } on FileSystemException {
-            // Vanished or unreadable file: skip.
-          }
-          if (visited % 20 == 0) {
-            onProgress?.call(
-              ScanProgress(
-                found: found.length,
-                probed: probed,
-                current: entity.path,
-              ),
-            );
-            // Yield so the scan never holds a frame for long.
-            await Future<void>.delayed(Duration.zero);
-          }
+          candidates.add((key, entity));
         }
         if (canceled || truncated) break;
       }
       if (!rootReadable) unreadable.add(root);
       if (canceled || truncated) break;
     }
+
+    // Phase 2: parallel stat() to reuse unchanged tracks, queue changed ones.
+    final found = <String, LocalTrack>{};
+    final toProbe = <(String key, String path, FileStat stat, LocalTrack? old)>[];
+    var probed = 0;
+
+    for (var start = 0; start < candidates.length && !canceled; start += _statBatchSize) {
+      if (isCanceled?.call() ?? false) {
+        canceled = true;
+        break;
+      }
+      final end = (start + _statBatchSize < candidates.length)
+          ? start + _statBatchSize
+          : candidates.length;
+      final batch = candidates.sublist(start, end);
+      final stats = await Future.wait([
+        for (final (_, file) in batch)
+          file.stat().then<FileStat?>((s) => s).catchError((Object _) => null),
+      ]);
+      for (var i = 0; i < batch.length; i++) {
+        final stat = stats[i];
+        if (stat == null || stat.type == FileSystemEntityType.notFound) continue;
+        final (key, file) = batch[i];
+        final old = previous[key];
+        if (old != null &&
+            !reprobeAll &&
+            old.size == stat.size &&
+            old.modified.millisecondsSinceEpoch ==
+                stat.modified.millisecondsSinceEpoch) {
+          found[key] = old;
+        } else {
+          toProbe.add((key, file.path, stat, old));
+        }
+      }
+    }
+
+    // Phase 3: probe new/modified files concurrently across worker isolates.
+    for (var start = 0; start < toProbe.length && !canceled; start += _probeConcurrency) {
+      if (isCanceled?.call() ?? false) {
+        canceled = true;
+        break;
+      }
+      final end = (start + _probeConcurrency < toProbe.length)
+          ? start + _probeConcurrency
+          : toProbe.length;
+      final batch = toProbe.sublist(start, end);
+      final results = await Future.wait([
+        for (final (key, path, stat, old) in batch)
+          probeTrack(
+            path,
+            stat,
+            added: old?.added ?? now,
+            source: old?.source ?? LocalTrackSource.scan,
+            saveCover: saveCover,
+          ).then<(String, LocalTrack)?>((t) => (key, t)).catchError(
+            (Object _) => null,
+          ),
+      ]);
+      for (final entry in results) {
+        if (entry != null) {
+          found[entry.$1] = entry.$2;
+          probed++;
+        }
+      }
+      if (probed % 20 < _probeConcurrency || end == toProbe.length) {
+        onProgress?.call(
+          ScanProgress(
+            found: found.length,
+            probed: probed,
+            current: batch.last.$2,
+          ),
+        );
+      }
+    }
+
     onProgress?.call(ScanProgress(found: found.length, probed: probed));
     return ScanResult(
       tracks: found.values.toList(),

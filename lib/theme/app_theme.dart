@@ -29,6 +29,8 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     required this.peach,
     required this.brandGradient,
     required this.glow,
+    required this.accentSoft,
+    required this.outline,
   });
 
   /// Desktop sidebar background.
@@ -69,6 +71,13 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
   /// Coloured shadow under raised accent surfaces.
   final Color glow;
 
+  /// Low-alpha accent wash behind selected items (active nav, playing row),
+  /// so the solid accent is kept for the one primary action on screen.
+  final Color accentSoft;
+
+  /// 1 px border of cards and floating panels.
+  final Color outline;
+
   LinearGradient get brand => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -94,6 +103,8 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     Color? peach,
     List<Color>? brandGradient,
     Color? glow,
+    Color? accentSoft,
+    Color? outline,
   }) => AppSurfaces(
     sidebar: sidebar ?? this.sidebar,
     playerBar: playerBar ?? this.playerBar,
@@ -112,6 +123,8 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     peach: peach ?? this.peach,
     brandGradient: brandGradient ?? this.brandGradient,
     glow: glow ?? this.glow,
+    accentSoft: accentSoft ?? this.accentSoft,
+    outline: outline ?? this.outline,
   );
 
   @override
@@ -142,6 +155,8 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
           ),
       ],
       glow: mix(glow, other.glow),
+      accentSoft: mix(accentSoft, other.accentSoft),
+      outline: mix(outline, other.outline),
     );
   }
 }
@@ -182,6 +197,15 @@ class AppMetrics {
   /// Height of the floating bottom navigation on compact layouts.
   static const double floatingNavHeight = 68;
 
+  /// Height of the floating player dock on wide layouts, and the gap kept
+  /// around it.
+  static const double dockHeight = 84;
+  static const double dockMargin = 16;
+
+  /// Space reserved below scrolling content on wide layouts so the last row
+  /// clears the floating dock.
+  static const double wideBottomInset = dockHeight + dockMargin * 2;
+
   /// Space reserved below scrolling content on compact layouts so the last
   /// row is not hidden behind the floating player + navigation.
   static const double compactBottomInset = 168;
@@ -191,7 +215,7 @@ class AppTheme {
   AppTheme._();
 
   /// Logo red: the single accent. Kept as `seed` for older call sites.
-  static const Color seed = Color(0xFFFF4B45);
+  static const Color seed = Color(0xFFE8433E);
   static const Color lime = seed;
 
   /// Deeper lime that stays legible as text on light surfaces.
@@ -210,16 +234,18 @@ class AppTheme {
     Color(0xFFF6A97C),
   ];
 
+  // Neutral, slightly cool "cockpit" greys: canvas < panel < raised card <
+  // control, each a small step apart so cards read without heavy shadows.
   static const AppSurfaces _darkSurfaces = AppSurfaces(
-    sidebar: Color(0xFF0B0B10),
-    playerBar: Color(0xFF17171E),
-    card: Color(0xFF15151B),
-    cardHover: Color(0xFF1E1E26),
-    chip: Color(0xFF1F1F27),
-    glass: Color(0xB31C1C24),
-    textSecondary: Color(0xFFA6A6B0),
-    textTertiary: Color(0xFF6E6E7A),
-    hairline: Color(0x14FFFFFF),
+    sidebar: Color(0xFF0F1117),
+    playerBar: Color(0xFF171A23),
+    card: Color(0xFF151820),
+    cardHover: Color(0xFF1C202B),
+    chip: Color(0xFF1F2330),
+    glass: Color(0xC7181B25),
+    textSecondary: Color(0xFFA1A7B8),
+    textTertiary: Color(0xFF686F82),
+    hairline: Color(0x12FFFFFF),
     scrim: Color(0xCC000000),
     lime: lime,
     onLime: Colors.white,
@@ -227,19 +253,21 @@ class AppTheme {
     plum: plum,
     peach: peach,
     brandGradient: _ambient,
-    glow: Color(0x55FF4B45),
+    glow: Color(0x44E8433E),
+    accentSoft: Color(0x26E8433E),
+    outline: Color(0x14FFFFFF),
   );
 
   static const AppSurfaces _lightSurfaces = AppSurfaces(
-    sidebar: Color(0xFFF1F1EC),
+    sidebar: Color(0xFFEDEFF3),
     playerBar: Color(0xFFFFFFFF),
     card: Color(0xFFFFFFFF),
-    cardHover: Color(0xFFF2F2EC),
-    chip: Color(0xFFE9E9E2),
-    glass: Color(0xCCFFFFFF),
-    textSecondary: Color(0xFF55555E),
-    textTertiary: Color(0xFF8C8C95),
-    hairline: Color(0x14000000),
+    cardHover: Color(0xFFF0F2F6),
+    chip: Color(0xFFE8EBF0),
+    glass: Color(0xD9FFFFFF),
+    textSecondary: Color(0xFF575E70),
+    textTertiary: Color(0xFF8B92A3),
+    hairline: Color(0x120F172A),
     scrim: Color(0xB3FFFFFF),
     lime: lime,
     onLime: Colors.white,
@@ -247,14 +275,16 @@ class AppTheme {
     plum: plum,
     peach: peach,
     brandGradient: _ambient,
-    glow: Color(0x40C4161C),
+    glow: Color(0x33C4161C),
+    accentSoft: Color(0x1AE5393E),
+    outline: Color(0x140F172A),
   );
 
   static ThemeData build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final surfaces = dark ? _darkSurfaces : _lightSurfaces;
-    final background = dark ? const Color(0xFF0A0A0E) : const Color(0xFFF7F7F3);
-    final onSurface = dark ? const Color(0xFFF4F4F6) : const Color(0xFF111114);
+    final background = dark ? const Color(0xFF0B0C10) : const Color(0xFFF4F5F8);
+    final onSurface = dark ? const Color(0xFFF4F5F9) : const Color(0xFF12151E);
 
     // The scheme is pinned rather than derived from a seed: generated tones
     // desaturate the lime into an olive that no longer reads as the accent.
@@ -681,6 +711,10 @@ extension AppThemeContext on BuildContext {
 
   /// Foreground of the now playing screen: white on the dark backdrop, the
   /// theme's ink on the light one.
-  Color get playerInk => isDark ? Colors.white : const Color(0xFF111114);
+  Color get playerInk => isDark ? Colors.white : const Color(0xFF12151E);
+
+  /// Accent that stays legible as text or a glyph on the page background
+  /// (the logo red is too light on the light theme).
+  Color get accentInk => Theme.of(this).colorScheme.primary;
   Color get scaffoldBackground => Theme.of(this).scaffoldBackgroundColor;
 }

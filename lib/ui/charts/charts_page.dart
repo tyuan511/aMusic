@@ -126,32 +126,28 @@ class _ChartsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final compact = ShellLayout.compactOf(context);
     return ContentBox(
-      padding: EdgeInsets.fromLTRB(
-        AppMetrics.gutter,
-        top + 24,
-        AppMetrics.gutter,
-        0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '排行榜',
-            style: context.text.headlineMedium?.copyWith(
-              fontSize: 34,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.8,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppMetrics.gutter,
+          top + (compact ? 24 : 30),
+          AppMetrics.gutter,
+          0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('排行榜', style: pageTitleStyle(context, compact: compact)),
+            const SizedBox(height: 6),
+            Text(
+              '每天都在变化的热门音乐',
+              style: context.text.bodyMedium?.copyWith(
+                color: context.surfaces.textSecondary,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '每天都在变化的热门音乐',
-            style: context.text.bodyMedium?.copyWith(
-              color: context.surfaces.textSecondary,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -185,11 +181,15 @@ class OfficialChartCard extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              tint.withValues(alpha: hovering ? 0.26 : 0.18),
+              Color.alphaBlend(
+                tint.withValues(alpha: hovering ? 0.2 : 0.13),
+                s.card,
+              ),
               s.card,
             ],
+            stops: const [0, 0.55],
           ),
-          border: Border.all(color: s.hairline),
+          border: Border.all(color: s.outline),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

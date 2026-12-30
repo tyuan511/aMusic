@@ -1,5 +1,5 @@
-//! C ABI for the stateless helpers: NetEase encryption, cover palettes and tag
-//! probing. Every call returns a heap buffer the caller releases with
+//! C ABI for the stateless helpers: cover palettes, tag probing and spectrum.
+//! Every call returns a heap buffer the caller releases with
 //! [`amusic_buffer_free`]; a null return means failure.
 //!
 //! All numbers are little endian. Strings are `u32 length + UTF-8`.
@@ -43,69 +43,31 @@ fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(s.as_bytes());
 }
 
-/// eapi payload as UTF-8 hex text.
-///
-/// # Safety
-/// `uri` and `json` are NUL terminated strings.
-#[no_mangle]
-pub unsafe extern "C" fn amusic_netease_eapi(
-    uri: *const c_char,
-    json: *const c_char,
-    out_len: *mut usize,
-) -> *mut u8 {
-    let (Some(uri), Some(json)) = (cstr(uri), cstr(json)) else {
-        return std::ptr::null_mut();
-    };
-    into_raw(crate::crypto::eapi(uri, json).into_bytes(), out_len)
-}
-
-/// weapi payload: `params`, a `\n`, then `encSecKey`. `secret` is 16 bytes.
-///
-/// # Safety
-/// `json` is a NUL terminated string, `secret` points at 16 readable bytes.
-#[no_mangle]
-pub unsafe extern "C" fn amusic_netease_weapi(
-    json: *const c_char,
-    secret: *const u8,
-    out_len: *mut usize,
-) -> *mut u8 {
-    let Some(json) = cstr(json) else {
-        return std::ptr::null_mut();
-    };
-    if secret.is_null() {
-        return std::ptr::null_mut();
-    }
-    let mut key = [0u8; 16];
-    key.copy_from_slice(slice::from_raw_parts(secret, 16));
-    let (params, sec) = crate::crypto::weapi(json, &key);
-    into_raw(format!("{params}\n{sec}").into_bytes(), out_len)
-}
-
 fn argb(s: Option<&Swatch>) -> u32 {
     s.map_or(0, |s| {
         0xFF00_0000 | u32::from(s.rgb[0]) << 16 | u32::from(s.rgb[1]) << 8 | u32::from(s.rgb[2])
     })
 }
 
-/// Cover palette: 7 × `u32` ARGB (dominant, vibrant, light vibrant, dark
-/// vibrant, muted, light muted, dark muted; 0 = none), then `u32 n` and `n`
-/// ARGB swatches by population.
+/// Cover palette from raw 8-bit RGBA pixels: 7 × `u32` ARGB (dominant,
+/// vibrant, light vibrant, dark vibrant, muted, light muted, dark muted;
+/// 0 = none), then `u32 n` and `n` ARGB swatches by population.
 ///
 /// # Safety
-/// `data` points at `len` readable bytes.
+/// `rgba` points at `len` readable bytes.
 #[no_mangle]
-pub unsafe extern "C" fn amusic_cover_palette(
-    data: *const u8,
+pub unsafe extern "C" fn amusic_cover_palette_rgba(
+    rgba: *const u8,
     len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
-    if data.is_null() {
+    if rgba.is_null() {
         return std::ptr::null_mut();
     }
-    let Some(p) = palette::extract(slice::from_raw_parts(data, len)) else {
+    let Some(p) = palette::extract_rgba(slice::from_raw_parts(rgba, len)) else {
         return std::ptr::null_mut();
     };
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(32 + p.swatches.len() * 4);
     for slot in [
         &p.dominant,
         &p.vibrant,
@@ -190,25 +152,4 @@ pub unsafe extern "C" fn amusic_spectrum_file(
         return std::ptr::null_mut();
     };
     into_raw(values, out_len)
-}
-
-/// Integrated loudness of the audio file at `path`: writes LUFS to `out[0]` and
-/// the linear sample peak to `out[1]`. Returns 0 on success, -1 otherwise. Reads
-/// and decodes the whole file, so call it off the UI thread.
-///
-/// # Safety
-/// `path` is a NUL terminated string, `out` points at two writable `f64`.
-#[no_mangle]
-pub unsafe extern "C" fn amusic_loudness_file(path: *const c_char, out: *mut f64) -> i32 {
-    let (Some(path), false) = (cstr(path), out.is_null()) else {
-        return -1;
-    };
-    match crate::loudness::analyze(Path::new(path)) {
-        Some(l) => {
-            *out = l.lufs;
-            *out.add(1) = l.peak;
-            0
-        }
-        None => -1,
-    }
 }

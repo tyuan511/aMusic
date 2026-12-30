@@ -3,9 +3,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../core/config.dart';
 import '../../theme/app_theme.dart';
 import 'app_icon.dart';
 import 'cover_image.dart';
+import 'motion.dart';
 
 /// Shared building blocks of the "midnight lime" design language.
 ///
@@ -45,6 +47,7 @@ class Pressable extends StatefulWidget {
 class _PressableState extends State<Pressable> {
   bool _hovering = false;
   bool _pressed = false;
+  bool _interacted = false;
 
   bool get _enabled => widget.onTap != null || widget.onLongPress != null;
 
@@ -53,12 +56,25 @@ class _PressableState extends State<Pressable> {
     final scale = _pressed
         ? widget.pressedScale
         : (_hovering ? widget.hoverScale : 1.0);
+    // Avoid allocating an AnimatedScale (and its AnimationController) until
+    // the user actually hovers or presses this surface.
+    final content = _interacted
+        ? AnimatedScale(
+            scale: scale,
+            duration: _pressed ? AppMotion.instant : AppMotion.quick,
+            curve: _pressed ? Curves.easeOut : AppMotion.pop,
+            child: widget.child,
+          )
+        : widget.child;
     return Semantics(
       button: _enabled,
       label: widget.semanticLabel,
       child: MouseRegion(
         cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hovering = true),
+        onEnter: (_) => setState(() {
+          _interacted = true;
+          _hovering = true;
+        }),
         onExit: (_) => setState(() {
           _hovering = false;
           _pressed = false;
@@ -68,15 +84,15 @@ class _PressableState extends State<Pressable> {
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           onSecondaryTap: widget.onSecondaryTap,
-          onTapDown: _enabled ? (_) => setState(() => _pressed = true) : null,
+          onTapDown: _enabled
+              ? (_) => setState(() {
+                  _interacted = true;
+                  _pressed = true;
+                })
+              : null,
           onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
           onTapCancel: _enabled ? () => setState(() => _pressed = false) : null,
-          child: AnimatedScale(
-            scale: scale,
-            duration: _pressed ? AppMotion.instant : AppMotion.quick,
-            curve: _pressed ? Curves.easeOut : AppMotion.pop,
-            child: widget.child,
-          ),
+          child: content,
         ),
       ),
     );
@@ -85,8 +101,9 @@ class _PressableState extends State<Pressable> {
 
 // --------------------------------------------------------------------- chips
 
-/// Pill chip: lime when selected, charcoal otherwise. Colour and label weight
-/// cross-fade on selection.
+/// Pill chip: ink filled when selected (the solid accent is kept for play
+/// buttons), a quiet grey otherwise. Colour and label weight cross-fade on
+/// selection.
 class PillChip extends StatelessWidget {
   const PillChip({
     super.key,
@@ -106,9 +123,10 @@ class PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.surfaces;
+    final ink = context.colors.onSurface;
     final foreground = selected
-        ? s.onLime
-        : context.colors.onSurface.withValues(alpha: 0.86);
+        ? context.scaffoldBackground
+        : ink.withValues(alpha: 0.78);
     return Pressable(
       onTap: onTap,
       semanticLabel: label,
@@ -116,21 +134,12 @@ class PillChip extends StatelessWidget {
         duration: AppMotion.standard,
         curve: AppMotion.enter,
         padding: EdgeInsets.symmetric(
-          horizontal: dense ? 14 : 20,
-          vertical: dense ? 8 : 11,
+          horizontal: dense ? 14 : 18,
+          vertical: dense ? 7 : 9,
         ),
         decoration: BoxDecoration(
-          color: selected ? s.lime : s.chip,
+          color: selected ? ink : s.chip,
           borderRadius: BorderRadius.circular(AppMetrics.radiusPill),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: s.glow,
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -143,8 +152,8 @@ class PillChip extends StatelessWidget {
               duration: AppMotion.quick,
               style: context.text.labelLarge!.copyWith(
                 color: foreground,
-                fontSize: dense ? 13 : 14.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                fontSize: dense ? 13 : 14,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
               child: Text(label),
             ),
@@ -177,13 +186,13 @@ class ChipBar<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: dense ? 38 : 46,
+      height: dense ? 36 : 42,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: padding,
         clipBehavior: Clip.none,
         itemCount: values.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final value = values[index];
           return Center(
@@ -564,18 +573,18 @@ class _HoverWashState extends State<_HoverWash> {
   Widget build(BuildContext context) {
     final s = context.surfaces;
     final color = widget.highlighted
-        ? s.lime.withValues(alpha: context.isDark ? 0.10 : 0.16)
-        : s.cardHover.withValues(alpha: _hovering ? null : 0);
+        ? s.accentSoft
+        : (_hovering ? s.cardHover : null);
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
-      child: AnimatedContainer(
-        duration: AppMotion.standard,
-        curve: AppMotion.enter,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
-        ),
+      child: DecoratedBox(
+        decoration: color == null
+            ? const BoxDecoration()
+            : BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(AppMetrics.radiusMd),
+              ),
         child: widget.child,
       ),
     );
@@ -696,66 +705,79 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-/// "( ← )   My Music   ( ⋯ )" header used by detail and secondary pages.
+/// Display title style shared by the home greeting and every page header.
+TextStyle? pageTitleStyle(BuildContext context, {bool? compact}) {
+  final isCompact =
+      compact ?? MediaQuery.sizeOf(context).width < Breakpoints.compact;
+  return context.text.headlineMedium?.copyWith(
+    fontSize: isCompact ? 24 : 30,
+    height: 1.2,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.8,
+  );
+}
+
+/// Home-style left-aligned page header with an optional back button and
+/// trailing actions.
 class PageHeader extends StatelessWidget {
   const PageHeader({
     super.key,
     required this.title,
     this.onBack,
     this.actions = const [],
-    this.padding = const EdgeInsets.fromLTRB(
-      AppMetrics.gutter,
-      12,
-      AppMetrics.gutter,
-      8,
-    ),
+    this.padding,
     this.translucent = false,
   });
 
   final String title;
 
-  /// Defaults to `Navigator.maybePop`. Pass `null` explicitly via [showBack].
+  /// Defaults to `Navigator.maybePop`.
   final VoidCallback? onBack;
   final List<Widget> actions;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
 
   /// Use a glass fill for the buttons (when drawn over artwork).
   final bool translucent;
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < Breakpoints.compact;
     final canPop = Navigator.of(context).canPop();
+    final showBack = onBack != null || canPop;
     final buttonColor = translucent
         ? Colors.white.withValues(alpha: 0.16)
         : null;
+    final effectivePadding =
+        padding ??
+        EdgeInsets.fromLTRB(
+          AppMetrics.gutter,
+          compact ? 16 : 26,
+          AppMetrics.gutter,
+          14,
+        );
     return Padding(
-      padding: padding,
+      padding: effectivePadding,
       child: SizedBox(
-        height: 52,
+        height: 46,
         child: Row(
           children: [
-            if (onBack != null || canPop)
+            if (showBack) ...[
               RoundIconButton(
                 icon: AppIcons.arrowBack,
                 tooltip: '返回',
                 color: buttonColor,
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-              )
-            else
-              const SizedBox(width: 46),
+              ),
+              const SizedBox(width: 14),
+            ],
             Expanded(
               child: Text(
                 title,
-                textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.text.titleMedium?.copyWith(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: pageTitleStyle(context, compact: compact),
               ),
             ),
-            if (actions.isEmpty) const SizedBox(width: 46),
             for (final action in actions) ...[const SizedBox(width: 8), action],
           ],
         ),
@@ -864,20 +886,17 @@ class AmbientBackdrop extends StatefulWidget {
   State<AmbientBackdrop> createState() => _AmbientBackdropState();
 }
 
-class _AmbientBackdropState extends State<AmbientBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 12),
-  );
+class _AmbientBackdropState extends State<AmbientBackdrop> with AmbientMotion {
+  final ValueNotifier<double> _phase = ValueNotifier(0);
 
   void _syncAnimation() {
-    final shouldRun = widget.animate && !context.lowPerformance;
-    if (shouldRun && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!shouldRun && _controller.isAnimating) {
-      _controller.stop();
-    }
+    runAmbient(widget.animate && !context.lowPerformance);
+  }
+
+  @override
+  void onAmbientTick() {
+    _phase.value =
+        (AmbientClock.instance.elapsed.inMilliseconds % 12000) / 12000.0;
   }
 
   @override
@@ -894,7 +913,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
 
   @override
   void dispose() {
-    _controller.dispose();
+    _phase.dispose();
     super.dispose();
   }
 
@@ -907,7 +926,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
       builder: (context, intensity, _) => RepaintBoundary(
         child: CustomPaint(
           painter: _AmbientPainter(
-            animation: _controller,
+            phase: _phase,
             colors: colors,
             intensity: intensity * (context.isDark ? 1 : 0.55),
           ),
@@ -929,58 +948,64 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
 
 class _AmbientPainter extends CustomPainter {
   _AmbientPainter({
-    required this.animation,
+    required this.phase,
     required this.colors,
     required this.intensity,
-  }) : super(repaint: animation);
+  }) : super(repaint: phase);
 
-  final Animation<double> animation;
+  final ValueNotifier<double> phase;
   final List<Color> colors;
   final double intensity;
+
+  final Paint _paint = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || colors.isEmpty) return;
-    final t = animation.value * 2 * math.pi;
+    final t = phase.value * 2 * math.pi;
     final shortest = size.shortestSide;
-    final blobs = [
-      (
-        Offset(
-          size.width * (0.12 + 0.05 * math.sin(t)),
-          size.height * (0.08 + 0.04 * math.cos(t)),
-        ),
-        0.95,
+    final radiusBase = math.max(shortest, 320.0) * 0.75;
+    _drawBlob(
+      canvas,
+      Offset(
+        size.width * (0.12 + 0.05 * math.sin(t)),
+        size.height * (0.08 + 0.04 * math.cos(t)),
       ),
-      (
-        Offset(
-          size.width * (0.42 + 0.06 * math.cos(t * 0.8)),
-          size.height * (-0.02 + 0.05 * math.sin(t * 1.2)),
-        ),
-        0.7,
+      radiusBase * 0.95,
+      colors[0],
+    );
+    _drawBlob(
+      canvas,
+      Offset(
+        size.width * (0.42 + 0.06 * math.cos(t * 0.8)),
+        size.height * (-0.02 + 0.05 * math.sin(t * 1.2)),
       ),
-      (
-        Offset(
-          size.width * (0.05 + 0.04 * math.sin(t * 1.3 + 1)),
-          size.height * (0.35 + 0.05 * math.cos(t)),
-        ),
-        0.6,
+      radiusBase * 0.7,
+      colors[1 % colors.length],
+    );
+    _drawBlob(
+      canvas,
+      Offset(
+        size.width * (0.05 + 0.04 * math.sin(t * 1.3 + 1)),
+        size.height * (0.35 + 0.05 * math.cos(t)),
       ),
-    ];
-    for (var i = 0; i < blobs.length; i++) {
-      final (center, scale) = blobs[i];
-      final color = colors[i % colors.length];
-      final radius = math.max(shortest, 320.0) * 0.75 * scale;
-      final paint = Paint()
-        ..shader = RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.55 * intensity),
-            color.withValues(alpha: 0.18 * intensity),
-            color.withValues(alpha: 0),
-          ],
-          stops: const [0, 0.45, 1],
-        ).createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawCircle(center, radius, paint);
-    }
+      radiusBase * 0.6,
+      colors[2 % colors.length],
+    );
+  }
+
+  void _drawBlob(Canvas canvas, Offset center, double radius, Color color) {
+    _paint.shader = ui.Gradient.radial(
+      center,
+      radius,
+      [
+        color.withValues(alpha: 0.55 * intensity),
+        color.withValues(alpha: 0.18 * intensity),
+        color.withValues(alpha: 0),
+      ],
+      const [0.0, 0.45, 1.0],
+    );
+    canvas.drawCircle(center, radius, _paint);
   }
 
   @override
@@ -990,7 +1015,8 @@ class _AmbientPainter extends CustomPainter {
 
 // ----------------------------------------------------------------- skeleton
 
-/// Shimmering placeholder block shown while content loads.
+/// Shimmering placeholder block driven by the single shared [AmbientClock]
+/// (paint-only, zero per-skeleton [AnimationController] or widget rebuilds).
 class Skeleton extends StatefulWidget {
   const Skeleton({
     super.key,
@@ -1007,26 +1033,24 @@ class Skeleton extends StatefulWidget {
   State<Skeleton> createState() => _SkeletonState();
 }
 
-class _SkeletonState extends State<Skeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
+class _SkeletonState extends State<Skeleton> with AmbientMotion {
+  final ValueNotifier<double> _shimmer = ValueNotifier(0);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.lowPerformance) {
-      if (_controller.isAnimating) _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
+    runAmbient(!context.lowPerformance);
+  }
+
+  @override
+  void onAmbientTick() {
+    _shimmer.value =
+        (AmbientClock.instance.elapsed.inMilliseconds % 1400) / 1400.0;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _shimmer.dispose();
     super.dispose();
   }
 
@@ -1047,26 +1071,63 @@ class _SkeletonState extends State<Skeleton>
     }
     final shine = Color.lerp(base, Colors.white, context.isDark ? 0.07 : 0.5)!;
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final x = _controller.value * 3 - 1;
-          return Container(
-            width: widget.width,
-            height: widget.height,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(widget.radius),
-              gradient: LinearGradient(
-                begin: Alignment(x - 1, 0),
-                end: Alignment(x + 1, 0),
-                colors: [base, shine, base],
-              ),
-            ),
-          );
-        },
+      child: SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: CustomPaint(
+          painter: _SkeletonPainter(
+            shimmer: _shimmer,
+            base: base,
+            shine: shine,
+            radius: widget.radius,
+          ),
+        ),
       ),
     );
   }
+}
+
+class _SkeletonPainter extends CustomPainter {
+  _SkeletonPainter({
+    required this.shimmer,
+    required this.base,
+    required this.shine,
+    required this.radius,
+  }) : super(repaint: shimmer);
+
+  final ValueNotifier<double> shimmer;
+  final Color base;
+  final Color shine;
+  final double radius;
+
+  final Paint _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final x = shimmer.value * 3.0 - 1.0;
+    final left = (x - 1.0) * size.width * 0.5 + size.width * 0.5;
+    final right = (x + 1.0) * size.width * 0.5 + size.width * 0.5;
+    _paint.shader = ui.Gradient.linear(
+      Offset(left, 0),
+      Offset(right, 0),
+      [base, shine, base],
+      const [0.0, 0.5, 1.0],
+    );
+    final rect = Offset.zero & size;
+    if (radius <= 0) {
+      canvas.drawRect(rect, _paint);
+    } else {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+        _paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SkeletonPainter old) =>
+      old.base != base || old.shine != shine || old.radius != radius;
 }
 
 /// A column of [MediaRow]-shaped skeletons.

@@ -43,10 +43,10 @@ class HomeAllSections extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle(title: '精选推荐', subtitle: 'Curated & trending'),
+        const SectionTitle(title: '精选推荐'),
         FutureBuilder<List<Playlist>>(
           future: feed.discover,
-          builder: (context, snapshot) => HeroCarousel(
+          builder: (context, snapshot) => HomeHero(
             items: buildHeroItems(
               context,
               loggedIn: feed.loggedIn,

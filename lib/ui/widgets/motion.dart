@@ -210,15 +210,68 @@ class HoverLift extends StatefulWidget {
 class _HoverLiftState extends State<HoverLift> {
   bool _hovering = false;
   bool _pressed = false;
+  bool _interacted = false;
 
   @override
   Widget build(BuildContext context) {
     final glow = widget.glow;
+    final built = widget.builder(context, _hovering);
+    final Widget visual;
+    if (!_interacted) {
+      visual = glow == null
+          ? built
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius),
+                boxShadow: [
+                  BoxShadow(
+                    color: glow.withValues(alpha: 0),
+                    blurRadius: 8,
+                    spreadRadius: -6,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: built,
+            );
+    } else {
+      visual = AnimatedScale(
+        scale: _pressed ? 0.97 : 1,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.translationValues(
+            0,
+            _hovering ? -widget.lift : 0,
+            0,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.radius),
+            boxShadow: glow == null
+                ? null
+                : [
+                    BoxShadow(
+                      color: _hovering ? glow : glow.withValues(alpha: 0),
+                      blurRadius: _hovering ? 26 : 8,
+                      spreadRadius: -6,
+                      offset: Offset(0, _hovering ? 14 : 4),
+                    ),
+                  ],
+          ),
+          child: built,
+        ),
+      );
+    }
     return MouseRegion(
       cursor: widget.onTap == null
           ? MouseCursor.defer
           : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovering = true),
+      onEnter: (_) => setState(() {
+        _interacted = true;
+        _hovering = true;
+      }),
       onExit: (_) => setState(() {
         _hovering = false;
         _pressed = false;
@@ -226,37 +279,13 @@ class _HoverLiftState extends State<HoverLift> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        onTapDown: (_) => setState(() => _pressed = true),
+        onTapDown: (_) => setState(() {
+          _interacted = true;
+          _pressed = true;
+        }),
         onTapUp: (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
-        child: AnimatedScale(
-          scale: _pressed ? 0.97 : 1,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            transform: Matrix4.translationValues(
-              0,
-              _hovering ? -widget.lift : 0,
-              0,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(widget.radius),
-              boxShadow: glow == null
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: _hovering ? glow : glow.withValues(alpha: 0),
-                        blurRadius: _hovering ? 26 : 8,
-                        spreadRadius: -6,
-                        offset: Offset(0, _hovering ? 14 : 4),
-                      ),
-                    ],
-            ),
-            child: widget.builder(context, _hovering),
-          ),
-        ),
+        child: visual,
       ),
     );
   }

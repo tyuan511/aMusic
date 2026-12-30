@@ -2,7 +2,7 @@ name: amusic
 description: "aMusic - a cross-platform NetEase Cloud Music client."
 publish_to: 'none'
 
-version: 2.0.8+27
+version: 2.0.9+28
 
 environment:
   sdk: ^3.13.0
@@ -11,15 +11,10 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # icons
-  hugeicons: ^4.5.0
-  flutter_svg: ^2.2.0
-
   # routing
   go_router: ^18.1.1
 
-  # network + NetEase request encryption (eapi / weapi)
-  dio: ^5.11.1
+  # network + NetEase request signing
   crypto: ^3.0.6
 
   # audio
@@ -54,8 +49,6 @@ dependencies:
   url_launcher: ^6.3.3
   open_filex: ^5.0.0
   gal: ^2.3.3
-  pointycastle: ^4.0.0
-  asn1lib: ^1.6.9
 
 dev_dependencies:
   flutter_test:

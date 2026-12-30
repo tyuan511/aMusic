@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show HttpDate;
+import 'dart:io';
 import 'dart:math';
-
-import 'package:dio/dio.dart';
 
 import '../core/errors.dart';
 import 'openapi_config.dart';
@@ -32,6 +30,7 @@ class DeviceProfile {
   final String model;
 
   static final Random _random = Random.secure();
+  String? _cachedDeviceHeaderJson;
 
   factory DeviceProfile.generate() {
     final id = List.generate(
@@ -65,7 +64,8 @@ class DeviceProfile {
     'model': model,
   };
 
-  String toDeviceHeaderJson() => jsonEncode({
+  /// Cached JSON payload sent on every OpenAPI call (fields are immutable).
+  String toDeviceHeaderJson() => _cachedDeviceHeaderJson ??= jsonEncode({
     'channel': channel,
     'deviceId': deviceId,
     'deviceType': OpenApiConfig.deviceType,
@@ -121,8 +121,8 @@ class OpenApiTokens {
   }
 }
 
-/// Pure HTTP client for the official NetEase Cloud Music car OpenAPI stack
-/// (`https://openapi.music.163.com/openapi/...`).
+/// Pure stdlib `dart:io` HTTP client for the official NetEase Cloud Music car
+/// OpenAPI stack (`https://openapi.music.163.com/openapi/...`).
 ///
 /// Mirrors the APK's OkHttp interceptor chain:
 /// * `hd/o.java`: injects `appId`, `signType`, `timestamp`, `bizContent`,
@@ -138,30 +138,26 @@ class OpenApiClient {
     this.onTokensChanged,
     this.onSessionExpired,
     OpenApiSigner? signer,
-    Dio? dio,
+    HttpClient? httpClient,
   }) : _tokens = initialTokens,
-       _signer = signer ?? OpenApiSigner() {
-    _dio =
-        dio ??
-        Dio(
-          BaseOptions(
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 10),
-            sendTimeout: const Duration(seconds: 10),
-            followRedirects: true,
-            maxRedirects: 3,
-            responseType: ResponseType.plain,
-            validateStatus: (status) => status != null && status < 500,
-            headers: {'Accept': '*/*', 'Accept-Encoding': 'gzip'},
-          ),
-        );
-  }
+       _signer = signer ?? OpenApiSigner(),
+       _http =
+           httpClient ??
+           (HttpClient()
+             ..connectionTimeout = _timeout
+             ..idleTimeout = const Duration(seconds: 30)
+             ..autoUncompress = true
+             ..maxConnectionsPerHost = 8);
+
+  static const Duration _timeout = Duration(seconds: 10);
+  static const String _userAgent =
+      'NeteaseMusic/${OpenApiConfig.appVer}(${OpenApiConfig.versionCode});${OpenApiConfig.os}';
 
   final DeviceProfile device;
   final void Function(OpenApiTokens? tokens)? onTokensChanged;
   void Function()? onSessionExpired;
   final OpenApiSigner _signer;
-  late final Dio _dio;
+  final HttpClient _http;
 
   OpenApiTokens? _tokens;
   int _serverTimeOffsetMs = 0;
@@ -328,7 +324,8 @@ class OpenApiClient {
     Map<String, dynamic> bizParams, {
     bool requireToken = true,
   }) async {
-    if (requireToken && (_tokens == null || _tokens!.isEmpty || _tokens!.isExpired)) {
+    if (requireToken &&
+        (_tokens == null || _tokens!.isEmpty || _tokens!.isExpired)) {
       await refreshOrAcquireToken();
     }
 
@@ -374,33 +371,62 @@ class OpenApiClient {
       }
       params['sign'] = _signer.sign(params);
 
-      final encoded = params.entries
-          .map(
-            (e) =>
-                '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}',
-          )
-          .join('&');
+      final encoded = _encodeForm(params);
+      final uri = Uri.parse('${OpenApiConfig.host}$path');
 
       try {
-        final response = await _dio.post<String>(
-          '${OpenApiConfig.host}$path',
-          data: encoded,
-          options: Options(
-            contentType: Headers.formUrlEncodedContentType,
-            headers: {
-              'User-Agent':
-                  'NeteaseMusic/${OpenApiConfig.appVer}(${OpenApiConfig.versionCode});${OpenApiConfig.os}',
-            },
-          ),
-        );
-        _syncServerTime(response.headers.value('date'));
-        return _decode(response.data, response.statusCode);
-      } on DioException catch (error) {
-        lastError = _translate(error);
-        if (error.type == DioExceptionType.cancel) rethrow;
+        final request = await _http.postUrl(uri).timeout(_timeout);
+        request.followRedirects = true;
+        request.maxRedirects = 3;
+        request.headers
+          ..set(HttpHeaders.acceptHeader, '*/*')
+          ..set(HttpHeaders.acceptEncodingHeader, 'gzip')
+          ..set(HttpHeaders.userAgentHeader, _userAgent)
+          ..set(
+            HttpHeaders.contentTypeHeader,
+            'application/x-www-form-urlencoded; charset=utf-8',
+          );
+        final payloadBytes = utf8.encode(encoded);
+        request.contentLength = payloadBytes.length;
+        request.add(payloadBytes);
+        final response = await request.close().timeout(_timeout);
+        final status = response.statusCode;
+        final text = await response.transform(utf8.decoder).join().timeout(_timeout);
+        _syncServerTime(response.headers.value(HttpHeaders.dateHeader));
+        if (status >= 500) {
+          lastError = ServerUnreachableException('网易云服务器异常 ($status)');
+          continue;
+        }
+        return _decode(text, status);
+      } on TimeoutException {
+        lastError = const ServerUnreachableException('网络连接超时，请检查网络');
+      } on SocketException {
+        lastError = const ServerUnreachableException('无法连接网易云音乐服务器');
+      } on HttpException {
+        lastError = const ServerUnreachableException('无法连接网易云音乐服务器');
+      } on HandshakeException {
+        lastError = const ServerUnreachableException('无法连接网易云音乐服务器');
+      } on AppException {
+        rethrow;
+      } on Object {
+        lastError = const ServerUnreachableException('网络请求失败，请检查网络');
       }
     }
     throw lastError ?? const ServerUnreachableException('网络请求失败，请检查网络');
+  }
+
+  static String _encodeForm(Map<String, String> params) {
+    final buffer = StringBuffer();
+    var first = true;
+    params.forEach((key, value) {
+      if (!first) buffer.write('&');
+      first = false;
+      buffer
+        ..write(Uri.encodeQueryComponent(key))
+        ..write('=')
+        ..write(Uri.encodeQueryComponent(value));
+    });
+    return buffer.toString();
   }
 
   void _syncServerTime(String? dateHeader) {
@@ -429,24 +455,5 @@ class OpenApiClient {
       // Fall through.
     }
     throw ApiException(status, '返回数据无法解析');
-  }
-
-  AppException _translate(DioException error) {
-    final type = error.type;
-    if (type == DioExceptionType.connectionTimeout ||
-        type == DioExceptionType.sendTimeout ||
-        type == DioExceptionType.receiveTimeout) {
-      return const ServerUnreachableException('网络连接超时，请检查网络');
-    }
-    if (type == DioExceptionType.connectionError) {
-      return const ServerUnreachableException('无法连接网易云音乐服务器');
-    }
-    if (type == DioExceptionType.cancel) {
-      return const ServerUnreachableException('请求已取消');
-    }
-    final status = error.response?.statusCode;
-    return ServerUnreachableException(
-      status != null ? '网易云服务器异常 ($status)' : '网络请求失败，请检查网络',
-    );
   }
 }

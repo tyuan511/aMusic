@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../browse_widgets/layout.dart';
 import '../browse_widgets/sheets.dart';
 import '../login/login_dialog.dart';
+import '../shell.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/kit.dart';
@@ -17,8 +18,8 @@ import '../widgets/motion.dart';
 import 'home_feed.dart';
 import 'home_sections.dart';
 
-/// 首页: avatar + search / liked buttons, greeting, chip bar and the
-/// sections of the selected chip over a soft ambient glow.
+/// 首页: greeting + liked shortcut, chip bar and the sections of the selected
+/// chip.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -96,15 +97,10 @@ class _HomePageState extends State<HomePage> {
                   child: const EntranceFade(child: _HomeHeader()),
                 ),
               ),
-              const SliverToBoxAdapter(
-                child: ContentBox(
-                  child: EntranceFade(index: 1, child: _Greeting()),
-                ),
-              ),
               SliverToBoxAdapter(
                 child: ContentBox(
                   child: EntranceFade(
-                    index: 2,
+                    index: 1,
                     child: ChipBar<HomeChip>(
                       values: HomeChip.values,
                       selected: _chip,
@@ -138,6 +134,8 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+/// Greeting on the left, the liked songs shortcut on the right; phones (which
+/// have no sidebar account) also get the avatar in front.
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader();
 
@@ -162,64 +160,72 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.surfaces;
+    final compact = ShellLayout.compactOf(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppMetrics.gutter),
+      padding: EdgeInsets.fromLTRB(
+        AppMetrics.gutter,
+        compact ? 4 : 14,
+        AppMetrics.gutter,
+        18,
+      ),
       child: Row(
         children: [
-          ValueListenableBuilder(
-            valueListenable: app.session,
-            builder: (context, session, _) {
-              final profile = session.profile;
-              return Tooltip(
-                message: profile == null ? '登录' : profile.nickname,
-                child: Pressable(
-                  hoverScale: 1.06,
-                  onTap: () => profile == null
-                      ? showLoginDialog(context)
-                      : context.go('/library'),
-                  child: Container(
-                    width: 46,
-                    height: 46,
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: s.brandGradient),
-                    ),
-                    child: profile?.avatarUrl == null
-                        ? CircleAvatar(
-                            backgroundColor: s.chip,
-                            child: AppIcon(
-                              AppIcons.person,
-                              color: s.textSecondary,
-                            ),
-                          )
-                        : CoverImage(
-                            url: profile!.avatarUrl,
-                            size: 120,
-                            width: 42,
-                            height: 42,
-                            radius: 21,
-                          ),
-                  ),
-                ),
-              );
-            },
-          ),
-          const Spacer(),
-          RoundIconButton(
-            icon: AppIcons.search,
-            tooltip: '搜索',
-            onPressed: () => openSearch(context),
-          ),
-          const SizedBox(width: 10),
+          if (compact) ...[const _Avatar(), const SizedBox(width: 12)],
+          const Expanded(child: _Greeting()),
+          const SizedBox(width: 12),
           RoundIconButton(
             icon: AppIcons.favorite,
             tooltip: '我喜欢的音乐',
+            size: 44,
             onPressed: () => _openLiked(context),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.surfaces;
+    return ValueListenableBuilder(
+      valueListenable: app.session,
+      builder: (context, session, _) {
+        final profile = session.profile;
+        return Tooltip(
+          message: profile == null ? '登录' : profile.nickname,
+          child: Pressable(
+            hoverScale: 1.06,
+            onTap: () => profile == null
+                ? showLoginDialog(context)
+                : context.go('/library'),
+            child: Container(
+              width: 44,
+              height: 44,
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: s.outline,
+              ),
+              child: profile?.avatarUrl == null
+                  ? CircleAvatar(
+                      backgroundColor: s.chip,
+                      child: AppIcon(AppIcons.person, color: s.textSecondary),
+                    )
+                  : CoverImage(
+                      url: profile!.avatarUrl,
+                      size: 120,
+                      width: 41,
+                      height: 41,
+                      radius: 20.5,
+                    ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -229,26 +235,14 @@ class _Greeting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = ShellLayout.compactOf(context);
     return ValueListenableBuilder(
       valueListenable: app.session,
-      builder: (context, session, _) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppMetrics.gutter,
-          26,
-          AppMetrics.gutter,
-          20,
-        ),
-        child: Text(
-          greetingLine(DateTime.now().hour, session.profile?.nickname),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.text.headlineMedium?.copyWith(
-            fontSize: 34,
-            height: 1.2,
-            fontWeight: FontWeight.w500,
-            letterSpacing: -0.8,
-          ),
-        ),
+      builder: (context, session, _) => Text(
+        greetingLine(DateTime.now().hour, session.profile?.nickname),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: pageTitleStyle(context, compact: compact),
       ),
     );
   }

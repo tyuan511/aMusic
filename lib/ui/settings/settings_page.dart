@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/format.dart';
 import '../../core/prefs.dart';
 import '../../data/net_image.dart';
 import '../../models/song.dart';
@@ -17,6 +18,7 @@ import '../../services/app.dart';
 import '../../services/update_service.dart';
 import '../../services/update_source.dart';
 import '../../theme/app_theme.dart';
+import '../browse_widgets/layout.dart';
 import '../eq/equalizer_sheet.dart';
 import '../login/login_dialog.dart';
 import '../shell.dart';
@@ -29,29 +31,31 @@ import 'licenses_page.dart';
 import 'settings_widgets.dart';
 import 'update_dialog.dart';
 
-/// 设置. Grouped cards (max 760 wide) with a staggered entrance.
+/// 设置. Grouped cards matching the page content width, with a staggered entrance.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
     return Column(
       children: [
-        const PageHeader(title: '设置'),
+        SizedBox(height: top),
+        const ContentBox(child: PageHeader(title: '设置')),
         Expanded(
           child: ValueListenableBuilder<SettingsState>(
             valueListenable: app.settings,
             builder: (context, settings, _) => ListView(
-              padding: EdgeInsets.fromLTRB(
-                AppMetrics.gutter,
-                8,
-                AppMetrics.gutter,
-                ShellLayout.bottomInsetOf(context) + 16,
+              padding: EdgeInsets.only(
+                top: 8,
+                bottom: ShellLayout.bottomInsetOf(context) + 16,
               ),
               children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
+                ContentBox(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppMetrics.gutter,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -212,6 +216,29 @@ class _ProfileCardState extends State<_ProfileCard> {
       builder: (context, snapshot) {
         final detail = snapshot.data;
         final vip = detail?.isVip ?? profile.isVip;
+        final vipLabel = detail?.vipLabel ?? profile.vipLabel;
+        final vipLevel = detail?.redVipLevel ?? profile.redVipLevel;
+        final vipExpireTime = detail?.vipExpireTime ?? profile.vipExpireTime;
+        final level = detail?.level ?? 0;
+        final signature = (detail?.signature ?? profile.signature)?.trim();
+        final levelLabel = vip && vipLevel > 0
+            ? 'VIP.$vipLevel'
+            : (level > 0 ? 'Lv.$level' : null);
+        final hasLegacyStats =
+            detail != null &&
+            (detail.listenSongs > 0 ||
+                detail.follows > 0 ||
+                detail.followeds > 0);
+        final subtitleParts = <String>[
+          if (vip && vipExpireTime != null)
+            '有效期至 ${vipExpireTime.toLocal().date}',
+          if (hasLegacyStats) ...[
+            '听歌 ${detail.listenSongs} 首',
+            '关注 ${detail.follows}',
+            '粉丝 ${detail.followeds}',
+          ] else if (signature != null && signature.isNotEmpty)
+            signature,
+        ];
         return Padding(
           padding: const EdgeInsets.all(18),
           child: Row(
@@ -252,42 +279,38 @@ class _ProfileCardState extends State<_ProfileCard> {
                             ),
                           ),
                         ),
+                        if (vipLabel != null) ...[
+                          const SizedBox(width: 8),
+                          TagBadge(vipLabel, color: s.lime),
+                        ],
                         AnimatedSwitcher(
                           duration: AppMotion.standard,
-                          child: detail == null
+                          child: levelLabel == null
                               ? const SizedBox.shrink()
                               : Padding(
-                                  padding: const EdgeInsets.only(left: 8),
+                                  padding: const EdgeInsets.only(left: 6),
                                   child: TagBadge(
-                                    'Lv.${detail.level}',
+                                    levelLabel,
                                     color: s.lavender,
                                   ),
                                 ),
                         ),
-                        if (vip) ...[
-                          const SizedBox(width: 6),
-                          TagBadge('黑胶VIP', color: s.lime),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 5),
                     AnimatedSwitcher(
                       duration: AppMotion.standard,
-                      child: detail == null
-                          ? snapshot.connectionState == ConnectionState.waiting
-                                ? const Skeleton(width: 160, height: 11)
-                                : Text(
-                                    'ID ${profile.id}',
-                                    style: context.text.bodySmall?.copyWith(
-                                      color: s.textTertiary,
-                                    ),
-                                  )
-                          : DotSeparated(
-                              parts: [
-                                '听歌 ${detail.listenSongs} 首',
-                                '关注 ${detail.follows}',
-                                '粉丝 ${detail.followeds}',
-                              ],
+                      child: subtitleParts.isNotEmpty
+                          ? DotSeparated(parts: subtitleParts)
+                          : snapshot.connectionState ==
+                                    ConnectionState.waiting &&
+                                detail == null
+                          ? const Skeleton(width: 160, height: 11)
+                          : Text(
+                              profile.id > 0 ? 'ID ${profile.id}' : '已登录',
+                              style: context.text.bodySmall?.copyWith(
+                                color: s.textTertiary,
+                              ),
                             ),
                     ),
                   ],

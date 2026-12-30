@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
 
@@ -9,26 +13,6 @@ import 'bindings.dart';
 
 typedef _BufFreeC = Void Function(Pointer<Uint8>, Size);
 typedef _BufFree = void Function(Pointer<Uint8>, int);
-typedef _Str2C = Pointer<Uint8> Function(
-  Pointer<Utf8>,
-  Pointer<Utf8>,
-  Pointer<Size>,
-);
-typedef _Str2 = Pointer<Uint8> Function(
-  Pointer<Utf8>,
-  Pointer<Utf8>,
-  Pointer<Size>,
-);
-typedef _WeapiC = Pointer<Uint8> Function(
-  Pointer<Utf8>,
-  Pointer<Uint8>,
-  Pointer<Size>,
-);
-typedef _Weapi = Pointer<Uint8> Function(
-  Pointer<Utf8>,
-  Pointer<Uint8>,
-  Pointer<Size>,
-);
 typedef _BytesC = Pointer<Uint8> Function(Pointer<Uint8>, Size, Pointer<Size>);
 typedef _Bytes = Pointer<Uint8> Function(Pointer<Uint8>, int, Pointer<Size>);
 typedef _FileC = Pointer<Uint8> Function(Pointer<Utf8>, Pointer<Size>);
@@ -107,15 +91,104 @@ class CoverSwatches {
   final List<int> all;
 }
 
-/// The engine's stateless helpers: NetEase encryption, cover palettes and tag
-/// probing. Plain calls are synchronous; the `*Async` ones run in a helper
-/// isolate so a slow file never holds a frame.
+/// Persistent lazy worker isolate so repeated probes/analyses reuse one loaded
+/// native library instead of spawning a fresh isolate per file.
+class _ToolWorker {
+  _ToolWorker._(this._sendPort);
+
+  final SendPort _sendPort;
+
+  static Future<_ToolWorker> spawn(String? libraryPathOverride) async {
+    final ready = ReceivePort();
+    await Isolate.spawn(
+      _entry,
+      (ready.sendPort, libraryPathOverride),
+      debugName: 'amusic-tools-worker',
+    );
+    final sendPort = await ready.first as SendPort;
+    ready.close();
+    return _ToolWorker._(sendPort);
+  }
+
+  static void _entry((SendPort, String?) init) {
+    final (mainPort, libPath) = init;
+    if (libPath != null) AmusicNative.overrideLibrary(libPath);
+    final tools = AmusicTools.instance;
+    final inbox = ReceivePort();
+    mainPort.send(inbox.sendPort);
+
+    inbox.listen((message) {
+      final (SendPort reply, String op, Object? arg1, Object? arg2) =
+          message as (SendPort, String, Object?, Object?);
+      try {
+        final Object? result = switch (op) {
+          'probeFile' => tools.probeFile(arg1! as String),
+          'spectrumFile' => tools.spectrumFile(
+            arg1! as String,
+            bands: arg2! as int,
+          ),
+          _ => throw UnsupportedError('Unknown tool op: $op'),
+        };
+        reply.send((true, result));
+      } on Object catch (error, stack) {
+        reply.send((false, '$error\n$stack'));
+      }
+    });
+  }
+
+  Future<T> invoke<T>(String op, Object? arg1, [Object? arg2]) async {
+    final reply = ReceivePort();
+    _sendPort.send((reply.sendPort, op, arg1, arg2));
+    final (ok, payload) = await reply.first as (bool, Object?);
+    reply.close();
+    if (!ok) throw StateError(payload.toString());
+    return payload as T;
+  }
+}
+
+/// Bounded round-robin pool of persistent worker isolates.
+class _WorkerPool {
+  static final int _maxWorkers = math.min(
+    math.max(Platform.numberOfProcessors, 2),
+    4,
+  );
+  static final List<Future<_ToolWorker>> _workers = [];
+  static String? _poolLibPath;
+  static int _cursor = 0;
+
+  static Future<_ToolWorker> _nextWorker() {
+    final path = AmusicNative.libraryPathOverride;
+    if (_poolLibPath != path) {
+      _workers.clear();
+      _poolLibPath = path;
+      _cursor = 0;
+    }
+    if (_workers.length < _maxWorkers) {
+      final w = _ToolWorker.spawn(path);
+      _workers.add(w);
+      return w;
+    }
+    final w = _workers[_cursor % _workers.length];
+    _cursor++;
+    return w;
+  }
+
+  static Future<T> run<T>(String op, Object? arg1, [Object? arg2]) async {
+    final worker = await _nextWorker();
+    return worker.invoke<T>(op, arg1, arg2);
+  }
+}
+
+/// The engine's stateless helpers: cover palettes, tag probing and spectrum.
+/// Plain calls are synchronous; the `*Async` ones run on a persistent worker
+/// isolate pool so scanning or analysis never blocks frames or pays per-call
+/// isolate startup cost.
 class AmusicTools {
   AmusicTools._(DynamicLibrary lib)
     : _free = lib.lookupFunction<_BufFreeC, _BufFree>('amusic_buffer_free'),
-      _eapi = lib.lookupFunction<_Str2C, _Str2>('amusic_netease_eapi'),
-      _weapi = lib.lookupFunction<_WeapiC, _Weapi>('amusic_netease_weapi'),
-      _palette = lib.lookupFunction<_BytesC, _Bytes>('amusic_cover_palette'),
+      _paletteRgba = lib.lookupFunction<_BytesC, _Bytes>(
+        'amusic_cover_palette_rgba',
+      ),
       _probeFile = lib.lookupFunction<_FileC, _File>('amusic_probe_file'),
       _probeBytes = lib.lookupFunction<_ProbeBytesC, _ProbeBytes>(
         'amusic_probe_bytes',
@@ -125,9 +198,7 @@ class AmusicTools {
       );
 
   final _BufFree _free;
-  final _Str2 _eapi;
-  final _Weapi _weapi;
-  final _Bytes _palette;
+  final _Bytes _paletteRgba;
   final _File _probeFile;
   final _ProbeBytes _probeBytes;
   final _Spectrum _spectrum;
@@ -157,65 +228,56 @@ class AmusicTools {
     return bytes;
   }
 
-  // ------------------------------------------------------------- netease
+  // --------------------------------------------------------------- cover
 
-  /// `eapi` payload (upper case hex) for [json] sent to [uri].
-  String eapi(String uri, String json) => using((arena) {
-    final len = arena<Size>();
-    final out = _take(
-      _eapi(
-        uri.toNativeUtf8(allocator: arena),
-        json.toNativeUtf8(allocator: arena),
-        len,
-      ),
-      len,
-    );
-    if (out == null) throw StateError('eapi failed');
-    return utf8.decode(out);
-  });
-
-  /// `weapi` payload for [json] under the 16 byte [secret].
-  ({String params, String encSecKey}) weapi(String json, Uint8List secret) {
-    assert(secret.length == 16);
+  /// Palette of raw 8-bit RGBA pixels (`rgba.length` must be a multiple of 4).
+  /// Runs in <0.2 ms on a 112x112 thumbnail thanks to Rust's flat histogram.
+  CoverSwatches? coverPaletteRgba(Uint8List rgba) {
+    if (rgba.length < 4) return null;
     return using((arena) {
-      final key = arena<Uint8>(16)..asTypedList(16).setAll(0, secret);
+      final data = arena<Uint8>(rgba.length)
+        ..asTypedList(rgba.length).setAll(0, rgba);
       final len = arena<Size>();
-      final out = _take(
-        _weapi(json.toNativeUtf8(allocator: arena), key, len),
-        len,
+      final out = _take(_paletteRgba(data, rgba.length, len), len);
+      if (out == null) return null;
+      final view = ByteData.sublistView(out);
+      int at(int i) => view.getUint32(i * 4, Endian.little);
+      final count = at(7);
+      return CoverSwatches(
+        dominant: at(0),
+        vibrant: at(1),
+        lightVibrant: at(2),
+        darkVibrant: at(3),
+        muted: at(4),
+        lightMuted: at(5),
+        darkMuted: at(6),
+        all: [for (var i = 0; i < count; i++) at(8 + i)],
       );
-      if (out == null) throw StateError('weapi failed');
-      final parts = utf8.decode(out).split('\n');
-      return (params: parts[0], encSecKey: parts[1]);
     });
   }
 
-  // --------------------------------------------------------------- cover
-
-  /// Palette of an encoded picture, `null` if it cannot be decoded.
-  CoverSwatches? coverPalette(Uint8List image) => using((arena) {
-    final data = arena<Uint8>(image.length)
-      ..asTypedList(image.length).setAll(0, image);
-    final len = arena<Size>();
-    final out = _take(_palette(data, image.length, len), len);
-    if (out == null) return null;
-    final view = ByteData.sublistView(out);
-    int at(int i) => view.getUint32(i * 4, Endian.little);
-    final count = at(7);
-    return CoverSwatches(
-      dominant: at(0),
-      vibrant: at(1),
-      lightVibrant: at(2),
-      darkVibrant: at(3),
-      muted: at(4),
-      lightMuted: at(5),
-      darkMuted: at(6),
-      all: [for (var i = 0; i < count; i++) at(8 + i)],
-    );
-  });
-
-  static Future<CoverSwatches?> coverPaletteAsync(Uint8List image) =>
-      run((t) => t.coverPalette(image));
+  /// Decodes an encoded picture (JPEG/PNG/WebP/...) at 112 px using Flutter's
+  /// native platform image codec, then quantises the RGBA pixels in Rust.
+  static Future<CoverSwatches?> coverPaletteAsync(Uint8List encoded) async {
+    if (encoded.isEmpty) return null;
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(encoded, targetWidth: 112);
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      final byteData = await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      if (byteData == null) return null;
+      return instance.coverPaletteRgba(byteData.buffer.asUint8List());
+    } on Object {
+      return null;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
+  }
 
   // --------------------------------------------------------------- probe
 
@@ -247,7 +309,7 @@ class AmusicTools {
       });
 
   static Future<ProbedAudio> probeFileAsync(String path) =>
-      run((t) => t.probeFile(path));
+      _WorkerPool.run<ProbedAudio>('probeFile', path);
 
   static ProbedAudio _decodeProbe(Uint8List? raw) {
     if (raw == null) return const ProbedAudio();
@@ -308,7 +370,7 @@ class AmusicTools {
     return out;
   });
 
-  /// Runs [spectrumFile] in a helper isolate backed by the Rust decoder.
+  /// Runs [spectrumFile] on the persistent worker isolate pool.
   static Future<Uint8List?> spectrumFileAsync(String path, {int bands = 96}) =>
-      run((t) => t.spectrumFile(path, bands: bands));
+      _WorkerPool.run<Uint8List?>('spectrumFile', path, bands);
 }

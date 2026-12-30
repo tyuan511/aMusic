@@ -62,8 +62,10 @@ class _CurrentLyricBuilderState extends State<CurrentLyricBuilder> {
       return;
     }
     _setLyric(null);
+    final current = app.player.currentSong;
+    final openId = current?.id == songId ? current?.openId : null;
     app.lyrics
-        .load(songId)
+        .load(songId, openId: openId)
         .then(
           (lyric) {
             if (mounted && generation == _generation) _setLyric(lyric);

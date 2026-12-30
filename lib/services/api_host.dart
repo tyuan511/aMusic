@@ -93,5 +93,19 @@ class ApiHost {
     }
   }
 
+  /// Optional persisted profile cache for instant cold startup.
+  String? get cachedProfileJson => _prefs.getString(PrefsKeys.cachedProfile);
+
+  Future<void> setCachedProfileJson(String? raw) => raw == null
+      ? _prefs.remove(PrefsKeys.cachedProfile)
+      : _prefs.setString(PrefsKeys.cachedProfile, raw);
+
+  /// Optional persisted liked song IDs cache for instant cold startup.
+  String? get cachedLikedIdsJson => _prefs.getString(PrefsKeys.cachedLikedIds);
+
+  Future<void> setCachedLikedIdsJson(String? raw) => raw == null
+      ? _prefs.remove(PrefsKeys.cachedLikedIds)
+      : _prefs.setString(PrefsKeys.cachedLikedIds, raw);
+
   void dispose() {}
 }

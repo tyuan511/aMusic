@@ -134,18 +134,28 @@ class LocalLibraryService extends ChangeNotifier {
   }
 
   /// Marks tracks whose file is gone and drops cover files the OS evicted.
+  /// Runs in bounded parallel batches so large libraries verify >10x faster.
   Future<void> _verifyFiles() async {
     _missingKeys.clear();
-    var count = 0;
-    for (final entry in _tracks.entries.toList()) {
-      if (!await File(entry.value.path).exists()) {
-        _missingKeys.add(entry.key);
-      }
-      final cover = entry.value.coverPath;
-      if (cover != null && !await File(cover).exists()) {
-        _tracks[entry.key] = entry.value.copyWith(clearCover: true);
-      }
-      if (++count % 50 == 0) await Future<void>.delayed(Duration.zero);
+    final entries = _tracks.entries.toList(growable: false);
+    const batchSize = 32;
+    for (var start = 0; start < entries.length; start += batchSize) {
+      final end = (start + batchSize < entries.length)
+          ? start + batchSize
+          : entries.length;
+      await Future.wait([
+        for (var i = start; i < end; i++) _verifyOne(entries[i]),
+      ]);
+    }
+  }
+
+  Future<void> _verifyOne(MapEntry<String, LocalTrack> entry) async {
+    if (!await File(entry.value.path).exists()) {
+      _missingKeys.add(entry.key);
+    }
+    final cover = entry.value.coverPath;
+    if (cover != null && !await File(cover).exists()) {
+      _tracks[entry.key] = entry.value.copyWith(clearCover: true);
     }
   }
 

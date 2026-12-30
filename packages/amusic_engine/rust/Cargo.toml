@@ -4,16 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-aes = "0.8"
-cbc = { version = "0.1", features = ["alloc"] }
-ebur128 = "0.1"
-ecb = { version = "0.1", features = ["alloc"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-md-5 = "0.10"
-num-bigint = "0.4"
 rtrb = "0.4.1"
 symphonia = { version = "0.6.1", default-features = false, features = ["id3v1", "id3v2", "ape", "mp3", "aac", "flac", "isomp4", "ogg", "vorbis", "wav", "alac", "pcm", "mkv", "adpcm"] }
-ureq = { version = "3.5.0", default-features = false }
 
 # Not on Android: cpal's only Android backend is AAudio (API 26+), so Android
 # plays through Oboe, which falls back to OpenSL ES on older systems.
@@ -31,8 +23,8 @@ libc = "0.2.191"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [profile.release]
-opt-level = 3
-lto = true
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"

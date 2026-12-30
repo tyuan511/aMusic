@@ -45,7 +45,9 @@ void amusic_player_stop(AmusicPlayer *p);
 void amusic_player_seek(AmusicPlayer *p, double secs);
 void amusic_player_set_volume(AmusicPlayer *p, float volume);
 void amusic_player_set_speed(AmusicPlayer *p, double speed);
-/* effect: 0 none, 1 3D surround, 2 360 rotation, 3 LiveHouse, 4 exciter. */
+/* effect: 0 none, 1 3D surround, 2 360 rotation, 3 LiveHouse, 4 exciter,
+ * 5 chorus, 6 super bass, 7 clear vocal, 8 warm analog, 9 dream,
+ * 10 vintage radio, 11 night listening, 12 acoustic room. */
 void amusic_player_set_eq(AmusicPlayer *p, const AmusicBand *bands, size_t count,
                           float gain_db, bool limiter, uint32_t effect);
 
@@ -59,12 +61,9 @@ void amusic_player_set_next_gain(AmusicPlayer *p, float db);
 /* Stateless helpers. Each returns a heap buffer (NULL on failure) that must be
  * released with amusic_buffer_free(ptr, *out_len). */
 void amusic_buffer_free(uint8_t *ptr, size_t len);
-uint8_t *amusic_netease_eapi(const char *uri, const char *json, size_t *out_len);
-uint8_t *amusic_netease_weapi(const char *json, const uint8_t *secret16, size_t *out_len);
-uint8_t *amusic_cover_palette(const uint8_t *data, size_t len, size_t *out_len);
+uint8_t *amusic_cover_palette_rgba(const uint8_t *rgba, size_t len, size_t *out_len);
 uint8_t *amusic_probe_file(const char *path, size_t *out_len);
-int32_t amusic_loudness_file(const char *path, double *out_lufs_peak);
-uint8_t *amusic_probe_bytes(const uint8_t *data, size_t len, const char *ext, size_t *out_len);
+uint8_t *amusic_probe_bytes(const char *data, size_t len, const char *ext, size_t *out_len);
 /* Timeline spectrum envelope, one normalised byte per segment. */
 uint8_t *amusic_spectrum_file(const char *path, uint32_t bands, size_t *out_len);
 

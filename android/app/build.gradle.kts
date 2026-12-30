@@ -19,7 +19,7 @@ android {
         applicationId = "com.tangge.amusic"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 21 // Oboe falls back to OpenSL ES below Android 8; 21 is the NDK / Flutter floor
+        minSdk = flutter.minSdkVersion // Oboe falls back to OpenSL ES below Android 8; 21 is the NDK / Flutter floor
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -54,6 +54,26 @@ android {
             )
             signingConfig = signingConfigs.getByName(
                 if (keystorePath != null) "release" else "debug",
+            )
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Compress native .so libraries in direct-download release APKs
+            // (~55% smaller APK transfer size; Android extracts them on install).
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += setOf(
+                "META-INF/*.txt",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/androidx/**",
+                "META-INF/versions/**",
+                "kotlin/**",
+                "DebugProbesKt.bin",
+                "org/apache/commons/imaging/formats/xpm/rgb.txt",
             )
         }
     }

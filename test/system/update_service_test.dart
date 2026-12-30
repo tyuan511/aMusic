@@ -1,38 +1,22 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:amusic/core/prefs.dart';
 import 'package:amusic/services/update_service.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Answers every request with [body] and counts calls.
-class _FakeAdapter implements HttpClientAdapter {
+class _FakeAdapter {
   _FakeAdapter(this.body);
 
   Map<String, dynamic> body;
   int status = 200;
   int calls = 0;
 
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
+  Future<UpdateHttpResponse> fetch(String url) async {
     calls++;
-    return ResponseBody.fromString(
-      jsonEncode(body),
-      status,
-      headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      },
-    );
+    return UpdateHttpResponse(statusCode: status, body: jsonEncode(body));
   }
-
-  @override
-  void close({bool force = false}) {}
 }
 
 void main() {
@@ -53,7 +37,7 @@ void main() {
     final adapter = _FakeAdapter(release(tag));
     final service = UpdateService(
       prefs: prefs,
-      dio: Dio()..httpClientAdapter = adapter,
+      httpGet: adapter.fetch,
       currentVersion: () async => '2.0.0',
     );
     return (service, adapter, prefs);

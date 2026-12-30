@@ -16,6 +16,8 @@ class UserDetail {
     this.follows = 0,
     this.followeds = 0,
     this.vipType = 0,
+    this.redVipLevel = 0,
+    this.vipExpireTime,
     this.createDays,
     this.playlistCount = 0,
     this.followed = false,
@@ -31,11 +33,21 @@ class UserDetail {
   final int follows;
   final int followeds;
   final int vipType;
+  final int redVipLevel;
+  final DateTime? vipExpireTime;
   final int? createDays;
   final int playlistCount;
   final bool followed;
 
+  UserVipInfo get vipInfo => UserVipInfo(
+    vipType: vipType,
+    redVipLevel: redVipLevel,
+    expireTime: vipExpireTime,
+  );
+
   bool get isVip => vipType != 0;
+
+  String? get vipLabel => vipInfo.label;
 
   factory UserDetail.fromJson(Map<String, dynamic> body) {
     final profile = jsonMap(body['profile']) ?? body;
@@ -43,6 +55,7 @@ class UserDetail {
     final id = origId != null && origId > 0
         ? origId
         : jsonInt(profile['userId'] ?? profile['id']);
+    final vip = UserVipInfo.fromJson(profile);
     return UserDetail(
       id: id,
       nickname: jsonString(profile['nickname'] ?? profile['nickName']) ?? '',
@@ -53,7 +66,9 @@ class UserDetail {
       listenSongs: jsonInt(body['listenSongs']),
       follows: jsonInt(profile['follows']),
       followeds: jsonInt(profile['followeds']),
-      vipType: jsonInt(profile['vipType']),
+      vipType: vip.vipType,
+      redVipLevel: vip.redVipLevel,
+      vipExpireTime: vip.expireTime,
       createDays: jsonIntOrNull(body['createDays']),
       playlistCount: jsonInt(profile['playlistCount']),
       followed: jsonBool(profile['followed']),

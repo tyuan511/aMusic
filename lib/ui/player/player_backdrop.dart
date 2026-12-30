@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -146,76 +147,78 @@ class _MeshPainter extends CustomPainter {
     (0.12, 0.88, -2, 1, 5.1, 0.7),
   ];
 
+  final Paint _basePaint = Paint();
+  final Paint _blobPaint = Paint();
+  final Paint _washPaint1 = Paint();
+  final Paint _washPaint2 = Paint();
+  Size? _cachedSize;
+  bool? _cachedDark;
+
+  void _ensureWashShaders(Size size) {
+    if (_cachedSize == size && _cachedDark == dark) return;
+    _cachedSize = size;
+    _cachedDark = dark;
+    final rect = Offset.zero & size;
+    if (!dark) {
+      _washPaint1.shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        const [Color(0x47FFFFFF), Color(0x5CFFFFFF), Color(0xC2FFFFFF)],
+        const [0.0, 0.55, 1.0],
+      );
+      _washPaint2.shader = null;
+    } else {
+      _washPaint1.shader = ui.Gradient.radial(
+        Offset(size.width * 0.5, size.height * 0.4),
+        math.max(size.width, size.height) * 0.55,
+        const [Color(0x52000000), Color(0xB1000000)],
+        const [0.45, 1.0],
+      );
+      _washPaint2.shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        const [Color(0x00000000), Color(0x00000000), Color(0x99000000)],
+        const [0.0, 0.55, 1.0],
+      );
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = dark ? _base : _lightBase);
+    _basePaint.color = dark ? _base : _lightBase;
+    canvas.drawRect(rect, _basePaint);
     final t = fade.value;
     final angle = phase.value * 2 * math.pi;
     final extent = math.max(size.width, size.height);
     for (var i = 0; i < _paths.length; i++) {
       final (x, y, fx, fy, seed, scale) = _paths[i];
-      final color = Color.lerp(from[i % from.length], to[i % to.length], t)!;
+      final color = t >= 1.0
+          ? to[i % to.length]
+          : Color.lerp(from[i % from.length], to[i % to.length], t)!;
       final center = Offset(
         size.width * (x + 0.16 * math.sin(fx * angle + seed)),
         size.height * (y + 0.12 * math.cos(fy * angle + seed * 0.7)),
       );
       final radius = extent * 0.62 * scale;
-      canvas.drawCircle(
+      _blobPaint.shader = ui.Gradient.radial(
         center,
         radius,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: 0.78),
-              color.withValues(alpha: 0.32),
-              color.withValues(alpha: 0),
-            ],
-            stops: const [0, 0.45, 1],
-          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+        [
+          color.withValues(alpha: 0.78),
+          color.withValues(alpha: 0.32),
+          color.withValues(alpha: 0),
+        ],
+        const [0.0, 0.45, 1.0],
       );
+      canvas.drawCircle(center, radius, _blobPaint);
     }
-    // The washes below are single colour layers stacked on each other, so a
-    // flat one folds exactly into the gradient over it: alpha a over alpha b
-    // is 1 - (1 - a)(1 - b), linear in b. One full screen fill fewer.
-    if (!dark) {
-      // Light theme: wash the colour fields out so dark text stays legible
-      // (a flat 0x8C white under a 0 -> 0x99 white bottom gradient).
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x8CFFFFFF), Color(0x8CFFFFFF), Color(0xD1FFFFFF)],
-            stops: [0, 0.55, 1],
-          ).createShader(rect),
-      );
-      return;
+    _ensureWashShaders(size);
+    canvas.drawRect(rect, _washPaint1);
+    if (dark) {
+      canvas.drawRect(rect, _washPaint2);
     }
-    // Legibility: an overall dim (0x52) folded into the vignette (0 -> 0x8C),
-    // then a darker bottom for the controls.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -0.2),
-          radius: 1.1,
-          colors: [Color(0x52000000), Color(0xB1000000)],
-          stops: [0.45, 1],
-        ).createShader(rect),
-    );
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x00000000), Color(0x00000000), Color(0x99000000)],
-          stops: [0, 0.55, 1],
-        ).createShader(rect),
-    );
   }
 
   @override

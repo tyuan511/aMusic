@@ -166,8 +166,10 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
     return Column(
       children: [
+        SizedBox(height: top),
         PageHeader(
           title: '本地音乐',
           actions: [

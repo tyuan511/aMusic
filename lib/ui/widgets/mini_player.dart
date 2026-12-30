@@ -9,6 +9,7 @@ import '../../router.dart';
 import '../../services/app.dart';
 import '../../services/player_service.dart';
 import '../../theme/app_theme.dart';
+import '../eq/equalizer_sheet.dart';
 import '../player/player_panel_controller.dart';
 import '../player/player_transition.dart';
 import '../player/player_sheets.dart';
@@ -26,8 +27,8 @@ import 'seek_bar.dart';
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key, this.docked = false});
 
-  /// A full width bar fixed to the bottom of the window (wide layouts) with
-  /// the progress line on its top edge, instead of the floating glass panel.
+  /// The floating dock of wide layouts: a rounded glass panel the shell
+  /// positions above the bottom edge, hidden while nothing is queued.
   final bool docked;
 
   @override
@@ -51,35 +52,29 @@ class MiniPlayer extends StatelessWidget {
   }
 }
 
-/// Edge to edge transport bar: opaque (no backdrop blur to re-run, cheap in low
-/// performance mode too) with the seekable progress line glued to its top
-/// edge; a thumb shows on hover.
+/// Floating player dock of wide layouts: cover + title, transport over a
+/// seek row, and like / equalizer / queue / volume, on one glass panel.
 class _DockedBar extends StatelessWidget {
   const _DockedBar();
 
   @override
   Widget build(BuildContext context) {
-    final s = context.surfaces;
-    // Nothing queued (first launch): no bar at all.
+    // Nothing queued (first launch): no dock at all.
     return ValueListenableBuilder(
       valueListenable: app.player.queue,
       builder: (context, queue, child) =>
           queue.current == null ? const SizedBox.shrink() : child!,
       child: MiniPlayerAnchor(
-        child: Material(
-          color: s.card,
-          child: Stack(
-            // The seek thumb is centred on the top edge and spills over it.
-            clipBehavior: Clip.none,
-            children: [
-              const _WideBar(docked: true),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: SeekBar(color: s.lime, edge: true, height: 14),
-              ),
-            ],
+        child: GlassPanel(
+          radius: AppMetrics.radiusLg,
+          blur: 32,
+          // Denser than the other glass: titles scroll right under the dock.
+          color: context.surfaces.playerBar.withValues(
+            alpha: context.isDark ? 0.9 : 0.94,
+          ),
+          child: const Material(
+            type: MaterialType.transparency,
+            child: _WideBar(),
           ),
         ),
       ),
@@ -124,7 +119,6 @@ class _CompactBarState extends State<_CompactBar>
 
   @override
   Widget build(BuildContext context) {
-    final s = context.surfaces;
     return ValueListenableBuilder(
       valueListenable: app.player.queue,
       builder: (context, queue, _) {
@@ -171,7 +165,7 @@ class _CompactBarState extends State<_CompactBar>
                       ),
                       const SleepCountdownChip(dense: true),
                       const SizedBox(width: 4),
-                      _PlayButton(size: 40, color: s.lime),
+                      const _PlayButton(size: 40),
                       RoundIconButton(
                         icon: AppIcons.skipNext,
                         tooltip: '下一首',
@@ -187,7 +181,7 @@ class _CompactBarState extends State<_CompactBar>
                   right: 22,
                   bottom: 0,
                   height: 2,
-                  child: _ProgressLine(color: s.lime),
+                  child: _ProgressLine(color: context.accentInk),
                 ),
               ],
             ),
@@ -201,10 +195,7 @@ class _CompactBarState extends State<_CompactBar>
 // ------------------------------------------------------------------- wide
 
 class _WideBar extends StatelessWidget {
-  const _WideBar({this.docked = false});
-
-  /// The progress lives on the bar's top edge, so the centre has no seek row.
-  final bool docked;
+  const _WideBar();
 
   @override
   Widget build(BuildContext context) {
@@ -212,20 +203,16 @@ class _WideBar extends StatelessWidget {
       valueListenable: app.player.queue,
       builder: (context, queue, _) {
         final song = queue.current;
-        if (song == null) return const _EmptyBar(height: 74);
+        if (song == null) {
+          return const _EmptyBar(height: AppMetrics.dockHeight);
+        }
         return SizedBox(
-          height: 74,
+          height: AppMetrics.dockHeight,
           child: Row(
             children: [
               Expanded(flex: 3, child: _WideTrackInfo(song: song)),
-              Expanded(
-                flex: 5,
-                child: _WideCenter(queue: queue, seek: !docked),
-              ),
-              Expanded(
-                flex: 3,
-                child: _WideTrailing(song: song, time: docked),
-              ),
+              Expanded(flex: 4, child: _WideCenter(queue: queue)),
+              Expanded(flex: 3, child: _WideTrailing(song: song)),
             ],
           ),
         );
@@ -246,10 +233,10 @@ class _WideTrackInfo extends StatelessWidget {
       pressedScale: 0.98,
       semanticLabel: '打开播放页',
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            _Cover(song: song, size: 58, inset: 8),
+            _Cover(song: song, size: 60, inset: 12),
             const SizedBox(width: 14),
             Expanded(child: _TitleSwitcher(song: song, large: true)),
           ],
@@ -260,10 +247,9 @@ class _WideTrackInfo extends StatelessWidget {
 }
 
 class _WideCenter extends StatelessWidget {
-  const _WideCenter({required this.queue, this.seek = true});
+  const _WideCenter({required this.queue});
 
   final PlayQueue queue;
-  final bool seek;
 
   @override
   Widget build(BuildContext context) {
@@ -276,50 +262,60 @@ class _WideCenter extends StatelessWidget {
         children: [
           ValueListenableBuilder(
             valueListenable: player.radioKind,
-            builder: (context, radio, _) => Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                RoundIconButton(
-                  icon: AppIcons.shuffle,
-                  tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
-                  size: 34,
-                  color: Colors.transparent,
-                  iconColor: queue.shuffle ? s.lime : null,
-                  onPressed: radio == null ? player.toggleShuffle : null,
-                ),
-                const SizedBox(width: 6),
-                RoundIconButton(
-                  icon: AppIcons.skipPrevious,
-                  tooltip: '上一首',
-                  size: 38,
-                  color: Colors.transparent,
-                  onPressed: player.previous,
-                ),
-                const SizedBox(width: 8),
-                _PlayButton(size: 42, color: s.lime),
-                const SizedBox(width: 8),
-                RoundIconButton(
-                  icon: AppIcons.skipNext,
-                  tooltip: '下一首',
-                  size: 38,
-                  color: Colors.transparent,
-                  onPressed: player.next,
-                ),
-                const SizedBox(width: 6),
-                RoundIconButton(
-                  icon: queue.repeat == LoopMode.one
-                      ? AppIcons.repeatOne
-                      : AppIcons.repeat,
-                  tooltip: '循环：${queue.repeat.label}',
-                  size: 34,
-                  color: Colors.transparent,
-                  iconColor: queue.repeat == LoopMode.off ? null : s.lime,
-                  onPressed: radio == null ? player.toggleRepeat : null,
-                ),
-              ],
+            // Scales the transport down instead of overflowing in narrow
+            // windows.
+            builder: (context, radio, _) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RoundIconButton(
+                    icon: AppIcons.shuffle,
+                    tooltip: queue.shuffle ? '关闭随机播放' : '随机播放',
+                    size: 36,
+                    color: Colors.transparent,
+                    iconColor: queue.shuffle
+                        ? context.accentInk
+                        : s.textSecondary,
+                    onPressed: radio == null ? player.toggleShuffle : null,
+                  ),
+                  const SizedBox(width: 8),
+                  RoundIconButton(
+                    icon: AppIcons.skipPrevious,
+                    tooltip: '上一首',
+                    size: 40,
+                    color: Colors.transparent,
+                    onPressed: player.previous,
+                  ),
+                  const SizedBox(width: 10),
+                  const _PlayButton(size: 44),
+                  const SizedBox(width: 10),
+                  RoundIconButton(
+                    icon: AppIcons.skipNext,
+                    tooltip: '下一首',
+                    size: 40,
+                    color: Colors.transparent,
+                    onPressed: player.next,
+                  ),
+                  const SizedBox(width: 8),
+                  RoundIconButton(
+                    icon: queue.repeat == LoopMode.one
+                        ? AppIcons.repeatOne
+                        : AppIcons.repeat,
+                    tooltip: '循环：${queue.repeat.label}',
+                    size: 36,
+                    color: Colors.transparent,
+                    iconColor: queue.repeat == LoopMode.off
+                        ? s.textSecondary
+                        : context.accentInk,
+                    onPressed: radio == null ? player.toggleRepeat : null,
+                  ),
+                ],
+              ),
             ),
           ),
-          if (seek) ...[const SizedBox(height: 2), const _WideSeek()],
+          const SizedBox(height: 8),
+          const _WideSeek(),
         ],
       ),
     );
@@ -355,9 +351,9 @@ class _WideSeek extends StatelessWidget {
                 style: style,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             Expanded(child: child!),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             SizedBox(
               width: 42,
               child: Text(
@@ -370,85 +366,79 @@ class _WideSeek extends StatelessWidget {
           ],
         );
       },
-      child: SeekBar(color: s.lime, height: 18),
-    );
-  }
-}
-
-class _WideTrailing extends StatelessWidget {
-  const _WideTrailing({required this.song, this.time = false});
-
-  final Song song;
-
-  /// Shows "elapsed / total" (the docked bar has no seek row for it).
-  final bool time;
-
-  @override
-  Widget build(BuildContext context) {
-    final player = app.player;
-    return Padding(
-      padding: const EdgeInsets.only(right: 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          if (time) ...[const _TimeLabel(), const SizedBox(width: 10)],
-          const SleepCountdownChip(),
-          const SizedBox(width: 4),
-          if (song.id > 0) LikeButton(songId: song.id, size: 20),
-          RoundIconButton(
-            icon: AppIcons.queueMusic,
-            tooltip: '播放队列 (Q)',
-            size: 36,
-            color: Colors.transparent,
-            onPressed: () => _open(PlayerPanel.queue),
-          ),
-          ValueListenableBuilder(
-            valueListenable: player.volume,
-            builder: (context, volume, _) => RoundIconButton(
-              icon: volume == 0
-                  ? AppIcons.volumeOff
-                  : volume < 0.5
-                  ? AppIcons.volumeDown
-                  : AppIcons.volumeUp,
-              tooltip: volume == 0 ? '取消静音 (M)' : '静音 (M)',
-              size: 36,
-              color: Colors.transparent,
-              onPressed: player.toggleMute,
-            ),
-          ),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 110),
-              child: const _VolumeSlider(),
-            ),
-          ),
-        ],
+      child: SeekBar(
+        color: context.accentInk,
+        height: 16,
+        trackColor: s.textTertiary.withValues(alpha: 0.24),
       ),
     );
   }
 }
 
-class _TimeLabel extends StatelessWidget {
-  const _TimeLabel();
+class _WideTrailing extends StatelessWidget {
+  const _WideTrailing({required this.song});
+
+  final Song song;
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: 11.5,
-      color: context.surfaces.textTertiary,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return ValueListenableBuilder(
-      valueListenable: app.player.position,
-      builder: (context, state, _) {
-        final duration = state.duration > Duration.zero
-            ? state.duration
-            : (app.player.currentSong?.duration ?? Duration.zero);
-        return Text(
-          '${state.position.clock} / ${duration.clock}',
-          maxLines: 1,
-          softWrap: false,
-          style: style,
+    final player = app.player;
+    final s = context.surfaces;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Narrow windows drop the volume slider, then the equalizer.
+        final width = constraints.maxWidth;
+        return Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              const SleepCountdownChip(),
+              const SizedBox(width: 4),
+              if (song.id > 0) LikeButton(songId: song.id, size: 20),
+              if (width >= 200)
+                ValueListenableBuilder(
+                  valueListenable: app.eq,
+                  builder: (context, eq, _) => RoundIconButton(
+                    icon: AppIcons.equalizer,
+                    tooltip: '音效与均衡器',
+                    size: 36,
+                    color: Colors.transparent,
+                    iconColor: eq.settings.isActive ? context.accentInk : null,
+                    onPressed: () => showEqualizerSheet(context),
+                  ),
+                ),
+              RoundIconButton(
+                icon: AppIcons.queueMusic,
+                tooltip: '播放队列 (Q)',
+                size: 36,
+                color: Colors.transparent,
+                onPressed: () => _open(PlayerPanel.queue),
+              ),
+              ValueListenableBuilder(
+                valueListenable: player.volume,
+                builder: (context, volume, _) => RoundIconButton(
+                  icon: volume == 0
+                      ? AppIcons.volumeOff
+                      : volume < 0.5
+                      ? AppIcons.volumeDown
+                      : AppIcons.volumeUp,
+                  tooltip: volume == 0 ? '取消静音 (M)' : '静音 (M)',
+                  size: 36,
+                  color: Colors.transparent,
+                  iconColor: volume == 0 ? context.accentInk : s.textSecondary,
+                  onPressed: player.toggleMute,
+                ),
+              ),
+              if (width >= 260)
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 104),
+                    child: const _VolumeSlider(),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -466,9 +456,9 @@ class _VolumeSlider extends StatelessWidget {
       builder: (context, volume, _) => SliderTheme(
         data: SliderTheme.of(context).copyWith(
           trackHeight: 3,
-          activeTrackColor: s.lime,
+          activeTrackColor: context.colors.onSurface.withValues(alpha: 0.78),
           inactiveTrackColor: s.textTertiary.withValues(alpha: 0.25),
-          thumbColor: s.lime,
+          thumbColor: context.colors.onSurface,
           overlayShape: SliderComponentShape.noOverlay,
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
         ),
@@ -574,11 +564,11 @@ class _TitleSwitcher extends StatelessWidget {
   }
 }
 
+/// Ink filled play / pause: the one solid control of the bar.
 class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.size, required this.color});
+  const _PlayButton({required this.size});
 
   final double size;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -586,8 +576,8 @@ class _PlayButton extends StatelessWidget {
       valueListenable: app.player.playback,
       builder: (context, playback, _) => AccentPlayButton(
         size: size,
-        color: color,
-        iconColor: context.surfaces.onLime,
+        color: context.colors.onSurface,
+        iconColor: context.scaffoldBackground,
         playing: playback.playing,
         loading: playback.loading && !playback.playing,
         onPressed: app.player.togglePlayPause,

@@ -3,7 +3,6 @@
 //! One Rust implementation for every platform; the Flutter app talks to it
 //! through the C ABI in [`ffi`].
 
-pub mod crypto;
 pub mod decode;
 pub mod dsp;
 pub mod effects;
@@ -12,7 +11,6 @@ pub mod ffi_tools;
 mod hrir_data;
 pub mod http;
 pub mod limiter;
-pub mod loudness;
 pub mod palette;
 pub mod pipeline;
 pub mod player;

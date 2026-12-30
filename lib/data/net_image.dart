@@ -93,7 +93,7 @@ class ImageByteCache {
       // Refresh LRU position.
       _memory.remove(url);
       _memory[url] = cached;
-      return Future.value(cached);
+      return SynchronousFuture<Uint8List>(cached);
     }
     final running = _inFlight[url];
     if (running != null) return running;

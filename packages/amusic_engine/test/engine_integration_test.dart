@@ -309,9 +309,9 @@ void main() {
     await player.setVolume(0);
     await player.setAudioSources([AudioSource.file(a.path)]);
     unawaited(player.play());
-    for (final effect in [1, 2, 3, 4, 0]) {
+    for (final effect in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0]) {
       AmusicJustAudio.setEq(AmusicEq(effect: effect));
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(player.processingState, isNot(ProcessingState.idle));
     }
     await _until(

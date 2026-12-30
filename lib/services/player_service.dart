@@ -540,6 +540,7 @@ class PlayerService {
       songs.map(_sourceFor).toList(growable: false);
 
   AudioSource _sourceFor(Song song) {
+    _host.api.rememberSong(song);
     final path = LocalLibraryService.isLocalId(song.id)
         ? _localLibrary.pathFor(song.id)
         : null;
@@ -563,6 +564,7 @@ class PlayerService {
     return _host.api.songUrlWithFallback(
       song.id,
       openId: song.openId,
+      songName: song.name,
       level: level,
     );
   }
@@ -1165,9 +1167,14 @@ class PlayerService {
       clock.sync(Duration.zero, running: false, duration: song.duration);
       position.value = PositionState(duration: song.duration);
     }
-    _lyrics.preload(song.id);
+    _lyrics.preload(song.id, openId: song.openId, songName: song.name);
     // Warm the next track so skipping is instant.
-    _lyrics.preload(queue.value.songAt(index + 1)?.id);
+    final nextSong = queue.value.songAt(index + 1);
+    _lyrics.preload(
+      nextSong?.id,
+      openId: nextSong?.openId,
+      songName: nextSong?.name,
+    );
     unawaited(_accent.updateFor(song.album.picUrl));
     unawaited(_maybeRefill());
     _persistNow();

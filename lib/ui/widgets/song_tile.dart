@@ -114,19 +114,15 @@ class _SongTileState extends State<SongTile> {
   }
 
   Widget _build(BuildContext context, Song song, BoxConstraints constraints) {
-    // A row inside a grid gets its column width here, in the very same layout
-    // pass that paints it: no stale window width, so nothing overflows while
-    // the window is being resized.
     final width = constraints.hasBoundedWidth
         ? constraints.maxWidth
         : MediaQuery.sizeOf(context).width;
 
-    // The optional columns are filled in order of importance — title, its
-    // tags, duration, album — and only with the space that is actually left.
     final leading = (widget.height - 16).clamp(36.0, 52.0);
-    final like = LocalLibraryService.isLocalId(song.id)
-        ? 0.0
-        : _kLikeButtonWidth;
+    final isLocal = LocalLibraryService.isLocalId(song.id);
+    final like = isLocal ? 0.0 : _kLikeButtonWidth;
+    final numbered = widget.index != null || widget.numberLabel != null;
+    final leadingWidth = numbered ? 40.0 : leading;
     final fixed =
         _kRowPadding +
         leading +
@@ -149,6 +145,22 @@ class _SongTileState extends State<SongTile> {
         : 0.0;
     final showAlbum = albumWidth >= _kAlbumColumnMinWidth;
 
+    // Exact title column width computed once here — eliminates the nested
+    // LayoutBuilder that previously ran inside every row's _Titles widget.
+    final titleColumnWidth =
+        width -
+        _kRowPadding -
+        leadingWidth -
+        _kLeadingGap -
+        _kTrailingGap -
+        like -
+        _kMoreButtonWidth -
+        (showDuration ? _kDurationColumnWidth : 0.0) -
+        (showAlbum ? albumWidth + _kAlbumGap : 0.0);
+    final badgeWidth = SongBadge.measureWidth(context, song);
+    final showBadge =
+        badgeWidth > 0 && titleColumnWidth >= badgeWidth + 6 + _kMinTitleWidth;
+
     return ValueListenableBuilder(
       valueListenable: app.player.currentSongId,
       builder: (context, currentId, _) {
@@ -156,77 +168,75 @@ class _SongTileState extends State<SongTile> {
         final s = context.surfaces;
         final tint = isCurrent
             ? s.lime.withValues(alpha: context.isDark ? 0.10 : 0.16)
-            // Fade from/to the hover colour at zero alpha, not
-            // Colors.transparent (transparent black): lerping through that
-            // flashes a darker tint before the hover colour settles.
-            : s.cardHover.withValues(alpha: _hovering ? null : 0);
+            : (_hovering ? s.cardHover : null);
+        Widget content = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _kRowPadding / 2),
+          child: Row(
+            children: [
+              _Leading(
+                song: song,
+                index: widget.index,
+                numberLabel: widget.numberLabel,
+                isCurrent: isCurrent,
+                hovering: _hovering,
+                size: leading,
+              ),
+              const SizedBox(width: _kLeadingGap),
+              Expanded(
+                child: _Titles(
+                  song: song,
+                  isCurrent: isCurrent,
+                  showBadge: showBadge,
+                ),
+              ),
+              if (showAlbum) ...[
+                const SizedBox(width: _kAlbumGap),
+                SizedBox(
+                  width: albumWidth,
+                  child: _AlbumLink(song: song),
+                ),
+              ],
+              if (showDuration)
+                SizedBox(
+                  width: _kDurationColumnWidth,
+                  child: Text(
+                    song.duration == Duration.zero ? '' : song.duration.clock,
+                    textAlign: TextAlign.right,
+                    style: context.text.bodySmall?.copyWith(
+                      color: s.textTertiary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              const SizedBox(width: _kTrailingGap),
+              if (!isLocal) LikeButton(songId: song.id, size: 19),
+              _MoreButton(onPressed: _openMenu),
+            ],
+          ),
+        );
+        if (!song.playable) {
+          content = Opacity(opacity: 0.45, child: content);
+        }
         return MouseRegion(
           onEnter: (_) => setState(() => _hovering = true),
           onExit: (_) => setState(() => _hovering = false),
-          child: AnimatedContainer(
-            duration: AppMotion.standard,
-            curve: AppMotion.enter,
+          child: SizedBox(
             height: widget.height,
-            decoration: BoxDecoration(
-              color: tint,
-              borderRadius: BorderRadius.circular(AppMetrics.radiusMd - 4),
-            ),
-            child: Pressable(
-              pressedScale: 0.985,
-              onTap: widget.onTap,
-              onLongPress: _openMenu,
-              onSecondaryTap: _openMenu,
-              child: AnimatedOpacity(
-                duration: AppMotion.standard,
-                opacity: song.playable ? 1 : 0.45,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _kRowPadding / 2,
-                  ),
-                  child: Row(
-                    children: [
-                      _Leading(
-                        song: song,
-                        index: widget.index,
-                        numberLabel: widget.numberLabel,
-                        isCurrent: isCurrent,
-                        hovering: _hovering,
-                        size: leading,
+            child: DecoratedBox(
+              decoration: tint == null
+                  ? const BoxDecoration()
+                  : BoxDecoration(
+                      color: tint,
+                      borderRadius: BorderRadius.circular(
+                        AppMetrics.radiusMd - 4,
                       ),
-                      const SizedBox(width: _kLeadingGap),
-                      Expanded(
-                        child: _Titles(song: song, isCurrent: isCurrent),
-                      ),
-                      if (showAlbum) ...[
-                        const SizedBox(width: _kAlbumGap),
-                        SizedBox(
-                          width: albumWidth,
-                          child: _AlbumLink(song: song),
-                        ),
-                      ],
-                      if (showDuration)
-                        SizedBox(
-                          width: _kDurationColumnWidth,
-                          child: Text(
-                            song.duration == Duration.zero
-                                ? ''
-                                : song.duration.clock,
-                            textAlign: TextAlign.right,
-                            style: context.text.bodySmall?.copyWith(
-                              color: s.textTertiary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      const SizedBox(width: _kTrailingGap),
-                      if (!LocalLibraryService.isLocalId(song.id))
-                        LikeButton(songId: song.id, size: 19),
-                      _MoreButton(onPressed: _openMenu),
-                    ],
-                  ),
-                ),
+                    ),
+              child: Pressable(
+                pressedScale: 0.985,
+                onTap: widget.onTap,
+                onLongPress: _openMenu,
+                onSecondaryTap: _openMenu,
+                child: content,
               ),
             ),
           ),
@@ -283,61 +293,62 @@ class _Leading extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.surfaces;
     final numbered = index != null || numberLabel != null;
-    final Widget overlay;
-    if (isCurrent) {
-      overlay = ValueListenableBuilder(
-        key: const ValueKey('playing'),
-        valueListenable: app.player.playback,
-        builder: (context, playback, _) => PlayingIndicator(
-          size: 14,
-          playing: playback.playing,
-          color: numbered ? s.lime : Colors.white,
-        ),
-      );
-    } else if (hovering && song.playable) {
-      overlay = AppIcon(
-        AppIcons.play,
-        key: const ValueKey('hover'),
-        size: 18,
-        color: numbered ? context.colors.onSurface : Colors.white,
-        filled: true,
-      );
-    } else {
-      overlay = const SizedBox.shrink(key: ValueKey('none'));
-    }
-    final animatedOverlay = AnimatedSwitcher(
-      duration: AppMotion.quick,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(scale: animation, child: child),
-      ),
-      child: overlay,
-    );
+    final showHoverPlay = !isCurrent && hovering && song.playable;
 
     if (numbered) {
-      final showNumber = !isCurrent && !(hovering && song.playable);
+      if (isCurrent) {
+        return SizedBox(
+          width: 40,
+          height: size,
+          child: Center(
+            child: ValueListenableBuilder(
+              valueListenable: app.player.playback,
+              builder: (context, playback, _) => PlayingIndicator(
+                size: 14,
+                playing: playback.playing,
+                color: s.lime,
+              ),
+            ),
+          ),
+        );
+      }
+      if (showHoverPlay) {
+        return SizedBox(
+          width: 40,
+          height: size,
+          child: Center(
+            child: AppIcon(
+              AppIcons.play,
+              size: 18,
+              color: context.colors.onSurface,
+              filled: true,
+            ),
+          ),
+        );
+      }
       return SizedBox(
         width: 40,
         height: size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedOpacity(
-              duration: AppMotion.quick,
-              opacity: showNumber ? 1 : 0,
-              child: Text(
-                numberLabel ?? '${index! + 1}',
-                maxLines: 1,
-                style: context.text.bodyMedium?.copyWith(
-                  color: s.textTertiary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+        child: Center(
+          child: Text(
+            numberLabel ?? '${index! + 1}',
+            maxLines: 1,
+            style: context.text.bodyMedium?.copyWith(
+              color: s.textTertiary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-            animatedOverlay,
-          ],
+          ),
         ),
       );
+    }
+
+    final cover = CoverImage(
+      url: song.album.picUrl,
+      size: 140,
+      radius: AppMetrics.radiusSm - 2,
+    );
+    if (!isCurrent && !showHoverPlay) {
+      return SizedBox(width: size, height: size, child: cover);
     }
     return SizedBox(
       width: size,
@@ -345,22 +356,30 @@ class _Leading extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          CoverImage(
-            url: song.album.picUrl,
-            size: 140,
-            radius: AppMetrics.radiusSm - 2,
-          ),
-          AnimatedOpacity(
-            duration: AppMotion.quick,
-            opacity: isCurrent || (hovering && song.playable) ? 1 : 0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.48),
-                borderRadius: BorderRadius.circular(AppMetrics.radiusSm - 2),
-              ),
+          cover,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0x7A000000),
+              borderRadius: BorderRadius.circular(AppMetrics.radiusSm - 2),
             ),
           ),
-          Center(child: animatedOverlay),
+          Center(
+            child: isCurrent
+                ? ValueListenableBuilder(
+                    valueListenable: app.player.playback,
+                    builder: (context, playback, _) => PlayingIndicator(
+                      size: 14,
+                      playing: playback.playing,
+                      color: Colors.white,
+                    ),
+                  )
+                : const AppIcon(
+                    AppIcons.play,
+                    size: 18,
+                    color: Colors.white,
+                    filled: true,
+                  ),
+          ),
         ],
       ),
     );
@@ -368,36 +387,25 @@ class _Leading extends StatelessWidget {
 }
 
 class _Titles extends StatelessWidget {
-  const _Titles({required this.song, required this.isCurrent});
+  const _Titles({
+    required this.song,
+    required this.isCurrent,
+    required this.showBadge,
+  });
 
   final Song song;
   final bool isCurrent;
+  final bool showBadge;
 
   @override
   Widget build(BuildContext context) {
     final s = context.surfaces;
     final alias = song.alias.isEmpty ? null : song.alias.first;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Tags only render when the title keeps at least [_kMinTitleWidth]
-        // next to them: a row whose column is too narrow silently drops the
-        // tags instead of overflowing by their width.
-        final badgeWidth = SongBadge.measureWidth(context, song);
-        final showBadge =
-            badgeWidth > 0 &&
-            (!constraints.hasBoundedWidth ||
-                constraints.maxWidth >= badgeWidth + 6 + _kMinTitleWidth);
-        return _column(context, s, alias, showBadge: showBadge);
-      },
+    final titleStyle = context.text.bodyLarge!.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
+      color: isCurrent ? context.colors.primary : context.colors.onSurface,
     );
-  }
-
-  Widget _column(
-    BuildContext context,
-    AppSurfaces s,
-    String? alias, {
-    required bool showBadge,
-  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -405,30 +413,27 @@ class _Titles extends StatelessWidget {
         Row(
           children: [
             Flexible(
-              child: AnimatedDefaultTextStyle(
-                duration: AppMotion.quick,
-                style: context.text.bodyLarge!.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: isCurrent
-                      ? context.colors.primary
-                      : context.colors.onSurface,
-                ),
-                child: Text.rich(
-                  TextSpan(
-                    text: song.name,
-                    children: [
-                      if (alias != null && alias.isNotEmpty)
-                        TextSpan(
-                          text: ' ($alias)',
-                          style: TextStyle(color: s.textTertiary),
-                        ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              child: alias != null && alias.isNotEmpty
+                  ? Text.rich(
+                      TextSpan(
+                        text: song.name,
+                        children: [
+                          TextSpan(
+                            text: ' ($alias)',
+                            style: TextStyle(color: s.textTertiary),
+                          ),
+                        ],
+                      ),
+                      style: titleStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : Text(
+                      song.name,
+                      style: titleStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
             ),
             if (showBadge) ...[const SizedBox(width: 6), SongBadge(song: song)],
           ],

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -22,7 +23,37 @@ import 'session_service.dart';
 class LibraryService {
   LibraryService(this._host, this._session) {
     _scopeUid = _session.value.profile?.id;
+    _hydrateLikedIds(_scopeUid);
     _session.addListener(_onSessionChanged);
+  }
+
+  void _hydrateLikedIds(int? uid) {
+    if (uid == null) return;
+    final raw = _host.cachedLikedIdsJson;
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['uid'] == uid && decoded['ids'] is List) {
+        likedIds.value = {
+          for (final id in decoded['ids'] as List)
+            if (id is num) id.toInt(),
+        };
+      }
+    } on Object {
+      // Ignore corrupt cache.
+    }
+  }
+
+  void _persistLikedIds(int? uid, Set<int> ids) {
+    if (uid == null) {
+      unawaited(_host.setCachedLikedIdsJson(null));
+      return;
+    }
+    unawaited(
+      _host.setCachedLikedIdsJson(
+        jsonEncode({'uid': uid, 'ids': ids.toList(growable: false)}),
+      ),
+    );
   }
 
   final ApiHost _host;
@@ -114,11 +145,15 @@ class LibraryService {
     final uid = _uid;
     if (uid == null) {
       likedIds.value = const {};
+      _persistLikedIds(null, const {});
       return;
     }
     try {
       final ids = (await _api.likedList()).toSet();
-      if (_uid == uid) likedIds.value = ids;
+      if (_uid == uid) {
+        likedIds.value = ids;
+        _persistLikedIds(uid, ids);
+      }
     } on AppException {
       // Non-fatal.
     }
@@ -135,6 +170,7 @@ class LibraryService {
     likedIds.value = next;
     try {
       await _api.like(songId, openId: openId, like: like);
+      _persistLikedIds(_uid, next);
       final likedPlaylist = _likedPlaylistId;
       if (likedPlaylist != null) invalidatePlaylist(likedPlaylist);
       return true;
@@ -207,7 +243,6 @@ class LibraryService {
           id: Playlist.dailyRecommendId,
           name: '每日歌曲推荐',
           description: '根据你的口味生成，每天 6:00 更新',
-          creator: const PlaylistCreator(id: 0, nickname: 'aMusic'),
           tracks: songs,
           isDailyRecommend: true,
         );

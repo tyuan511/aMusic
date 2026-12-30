@@ -49,6 +49,7 @@ jobs:
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
+            --obfuscate --split-debug-info=build/debug-info/android \
             --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
             --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
             --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
@@ -88,24 +89,40 @@ jobs:
           OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
         run: |
           flutter build macos --release \
+            --obfuscate --split-debug-info=build/debug-info/macos \
             --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
             --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
             --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
-      - name: Zip the app
+      - name: Split and zip per-architecture macOS apps
         run: |
-          ditto -c -k --sequesterRsrc --keepParent \
-            build/macos/Build/Products/Release/amusic.app aMusic-macos.zip
+          for arch in arm64 x86_64; do
+            label="$arch"
+            if [ "$arch" = "x86_64" ]; then label="x64"; fi
+            stage="$RUNNER_TEMP/macos-$label"
+            rm -rf "$stage" && mkdir -p "$stage"
+            cp -R build/macos/Build/Products/Release/amusic.app "$stage/amusic.app"
+            # Thin every Mach-O universal binary inside the app bundle to one arch
+            find "$stage/amusic.app" -type f | while IFS= read -r f; do
+              if file "$f" | grep -q "Mach-O universal binary"; then
+                lipo -thin "$arch" "$f" -output "$f.thin" && mv "$f.thin" "$f"
+              fi
+            done
+            codesign --force --deep --sign - "$stage/amusic.app"
+            ditto -c -k --sequesterRsrc --keepParent \
+              "$stage/amusic.app" "aMusic-macos-$label.zip"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: macos
-          path: aMusic-macos.zip
+          path: aMusic-macos-*.zip
       - uses: svenstaro/upload-release-action@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: aMusic-macos.zip
+          file: aMusic-macos-*.zip
           tag: ${{ github.ref }}
           overwrite: true
+          file_glob: true
 
   ios:
     # Unsigned: re-sign it (or build with your own profile) before installing.
@@ -130,6 +147,7 @@ jobs:
           OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
         run: |
           flutter build ios --release --no-codesign \
+            --obfuscate --split-debug-info=build/debug-info/ios \
             --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
             --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
             --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"
@@ -174,6 +192,7 @@ jobs:
           OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
         run: |
           flutter build windows --release `
+            --obfuscate --split-debug-info=build/debug-info/windows `
             --dart-define=OPENAPI_APP_ID="$env:OPENAPI_APP_ID" `
             --dart-define=OPENAPI_APP_SECRET="$env:OPENAPI_APP_SECRET" `
             --dart-define=OPENAPI_RSA_PRI_KEY="$env:OPENAPI_RSA_PRI_KEY"
@@ -218,6 +237,7 @@ jobs:
           OPENAPI_RSA_PRI_KEY: ${{ secrets.OPENAPI_RSA_PRI_KEY }}
         run: |
           flutter build linux --release \
+            --obfuscate --split-debug-info=build/debug-info/linux \
             --dart-define=OPENAPI_APP_ID="$OPENAPI_APP_ID" \
             --dart-define=OPENAPI_APP_SECRET="$OPENAPI_APP_SECRET" \
             --dart-define=OPENAPI_RSA_PRI_KEY="$OPENAPI_RSA_PRI_KEY"

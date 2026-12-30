@@ -149,4 +149,65 @@ void main() {
     expect(records.single.song.id, 10);
     expect(records.single.playCount, 5);
   });
+
+  test('UserProfile & UserDetail parse OpenAPI vipDetail and redVipLevel', () {
+    final future = DateTime.now()
+        .add(const Duration(days: 30))
+        .millisecondsSinceEpoch;
+    final past = DateTime.now()
+        .subtract(const Duration(days: 10))
+        .millisecondsSinceEpoch;
+
+    final payload = {
+      'id': 'U_OPEN_1',
+      'originalId': 12345,
+      'nickname': 'TangGe丶',
+      'avatarUrl': 'http://img/a.jpg',
+      'signature': '听点好歌',
+      'redVipLevel': '6',
+      'vipDetail': [
+        {'type': 6, 'expireTime': future},
+        {'type': 13, 'expireTime': future},
+      ],
+      'fullVipDetail': [
+        {'type': 15, 'expireTime': future + 1000},
+        {'type': 1, 'expireTime': past},
+      ],
+    };
+
+    final profile = UserProfile.fromJson(payload);
+    expect(profile.id, 12345);
+    expect(profile.isVip, isTrue);
+    expect(profile.vipType, 15);
+    expect(profile.vipLabel, '黑胶 SVIP');
+    expect(profile.redVipLevel, 6);
+    expect(profile.vipCompactLabel, '黑胶 SVIP · V6');
+    expect(profile.vipExpireTime?.millisecondsSinceEpoch, future + 1000);
+
+    // Cached JSON round-trip preserves VIP tier, level, and expiry.
+    final restored = UserProfile.fromJson(profile.toJson());
+    expect(restored.vipType, 15);
+    expect(restored.vipLabel, '黑胶 SVIP');
+    expect(restored.redVipLevel, 6);
+    expect(restored.vipExpireTime?.millisecondsSinceEpoch, future + 1000);
+
+    final detail = UserDetail.fromJson(payload);
+    expect(detail.isVip, isTrue);
+    expect(detail.vipLabel, '黑胶 SVIP');
+    expect(detail.redVipLevel, 6);
+    expect(detail.signature, '听点好歌');
+
+    // Expired entries are ignored; historical redVipLevel alone is not VIP.
+    final expired = UserProfile.fromJson({
+      'id': 'U_OPEN_2',
+      'nickname': 'Plain',
+      'redVipLevel': '4',
+      'vipDetail': [
+        {'type': 6, 'expireTime': past},
+      ],
+    });
+    expect(expired.isVip, isFalse);
+    expect(expired.vipLabel, isNull);
+    expect(expired.vipCompactLabel, isNull);
+  });
 }

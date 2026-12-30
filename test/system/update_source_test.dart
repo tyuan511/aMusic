@@ -1,46 +1,27 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:amusic/services/update_service.dart';
 import 'package:amusic/services/update_source.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Routes by URL: [routes] maps a URL prefix to (status, body).
-class _Router implements HttpClientAdapter {
+/// Routes by URL: [routes] maps an exact URL to (status, bytes).
+class _Router {
   _Router(this.routes);
 
   final Map<String, (int, List<int>)> routes;
   final List<String> requested = [];
 
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    final url = options.uri.toString();
+  Future<UpdateHttpResponse> fetch(String url) async {
     requested.add(url);
-    for (final entry in routes.entries) {
-      if (url == entry.key) {
-        final (status, body) = entry.value;
-        return ResponseBody.fromBytes(
-          body,
-          status,
-          headers: {
-            Headers.contentTypeHeader: [Headers.jsonContentType],
-            Headers.contentLengthHeader: ['${body.length}'],
-          },
-        );
-      }
+    final match = routes[url];
+    if (match != null) {
+      final (status, body) = match;
+      return UpdateHttpResponse(statusCode: status, bytes: body);
     }
-    return ResponseBody.fromString('no route', 502);
+    return UpdateHttpResponse(statusCode: 502, body: 'no route');
   }
-
-  @override
-  void close({bool force = false}) {}
 }
 
 void main() {
@@ -53,7 +34,8 @@ void main() {
       'assets': [
         {
           'name': 'aMusic-windows-x64.zip',
-          'browser_download_url': 'https://github.com/tyuan511/amusic/releases/download/v2.1.0/aMusic-windows-x64.zip',
+          'browser_download_url':
+              'https://github.com/tyuan511/amusic/releases/download/v2.1.0/aMusic-windows-x64.zip',
           'size': 5,
         },
       ],
@@ -68,7 +50,7 @@ void main() {
     SharedPreferences.setMockInitialValues(prefs);
     return UpdateService(
       prefs: await SharedPreferences.getInstance(),
-      dio: Dio()..httpClientAdapter = router,
+      httpGet: router.fetch,
       currentVersion: () async => '2.0.0',
       downloadDir: dir == null ? null : () async => dir,
       os: 'windows',

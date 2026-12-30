@@ -65,17 +65,24 @@ void main() {
       expect(SoundEffects.all.map((e) => e.id).toSet().length, 6);
     });
 
-    test('an EQ-only effect reaches the engine as bands', () {
+    test('hybrid effects reach the engine with both bands and DSP id', () {
       const settings = EqSettings(effectEnabled: true, effectId: 'superBass');
       final config = EqFilterGraph.build(settings);
       final effect = SoundEffects.byId('superBass')!;
       expect(config.bands.length, effect.bands.length);
-      expect(config.bands.any((b) => b.freq == 40 && b.gain == 6), isTrue);
-      expect(config.effect, 0);
+      expect(config.bands.any((b) => b.freq < 100 && b.gain > 0), isTrue);
+      expect(config.effect, 6);
     });
 
-    test('a DSP effect reaches the engine as an id, with no bands', () {
-      const expected = {'surround3d': 1, 'rotate360': 2, 'liveHouse': 3};
+    test('pure DSP effects reach the engine as an id, with no bands', () {
+      const expected = {
+        'surround3d': 1,
+        'rotate360': 2,
+        'liveHouse': 3,
+        'chorus': 5,
+        'dream': 9,
+        'vintageRadio': 10,
+      };
       for (final entry in expected.entries) {
         final config = EqFilterGraph.build(
           EqSettings(effectEnabled: true, effectId: entry.key),
@@ -91,6 +98,22 @@ void main() {
       );
       expect(config.effect, 4);
       expect(config.bands, isNotEmpty);
+    });
+
+    test('every available effect has a unique id and active processing', () {
+      final all = SoundEffects.available;
+      expect(all.length, 12);
+      expect(all.map((e) => e.id).toSet().length, 12);
+      for (final effect in all) {
+        final config = EqFilterGraph.build(
+          EqSettings(effectEnabled: true, effectId: effect.id),
+        );
+        expect(
+          config.effect != 0 || config.bands.isNotEmpty,
+          isTrue,
+          reason: effect.id,
+        );
+      }
     });
 
     test('the effect wins over the equalizer: they never stack', () {

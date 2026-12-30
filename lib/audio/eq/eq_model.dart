@@ -241,7 +241,9 @@ class SoundEffect {
   final List<EqBand> bands;
 
   /// The engine's DSP effect: 0 none, 1 3D surround, 2 360 rotation,
-  /// 3 LiveHouse, 4 harmonic exciter, 5 chorus, 9 dream.
+  /// 3 LiveHouse, 4 harmonic exciter, 5 chorus, 6 super bass, 7 clear vocal,
+  /// 8 warm analog, 9 dream, 10 vintage radio, 11 night listening,
+  /// 12 acoustic room.
   final int dsp;
 }
 
@@ -261,14 +263,13 @@ class SoundEffects {
       name: '清澈人声',
       description: '或低沉或嘹亮或婉转，感受人声之美',
       bands: [
-        EqBand(100, 0.8, -2.5),
-        EqBand(250, 1.2, -2.5),
-        EqBand(500, 1.2, -1.5),
-        EqBand(1800, 1.0, 2),
-        EqBand(3200, 1.2, 3.5),
-        EqBand(6000, 1.5, 1.5),
-        EqBand(10000, 0.9, 2),
+        EqBand(180, 1.2, -2.0),
+        EqBand(360, 1.3, -1.2),
+        EqBand(1500, 1.0, 2.2),
+        EqBand(3000, 1.2, 2.8),
+        EqBand(10500, 0.8, 2.2),
       ],
+      dsp: 7,
     ),
     SoundEffect(
       id: 'hiResVocal',
@@ -276,12 +277,12 @@ class SoundEffects {
       description: '超强的解析力还原甜美人声与通透高音',
       bands: [
         EqBand(200, 1.0, -1.5),
-        EqBand(2500, 1.1, 3),
-        EqBand(4500, 1.3, 3.5),
-        EqBand(8000, 1.0, 3),
-        EqBand(14000, 0.8, 4),
+        EqBand(2500, 1.1, 2.8),
+        EqBand(4600, 1.3, 3.2),
+        EqBand(8500, 1.0, 3.0),
+        EqBand(14000, 0.8, 3.8),
       ],
-      // Plus harmonic enhancement where the engine can do it.
+      // Silky even+odd harmonic sheen and subtle high-frequency air width.
       dsp: 4,
     ),
     SoundEffect(
@@ -295,12 +296,14 @@ class SoundEffects {
       name: '超重低音',
       description: '带来更加深邃、浑厚、富有弹性的低音',
       bands: [
-        EqBand(40, 0.9, 6),
-        EqBand(70, 1.0, 5.5),
-        EqBand(115, 1.1, 3),
-        EqBand(230, 1.0, -1.5),
-        EqBand(12000, 0.8, 1),
+        EqBand(48, 0.95, 5.2),
+        EqBand(88, 1.15, 3.2),
+        EqBand(240, 1.1, -2.5),
+        EqBand(3200, 1.0, 1.5),
+        EqBand(12000, 0.8, 1.8),
       ],
+      // Psychoacoustic sub-bass harmonic punch so bass hits deep without mud.
+      dsp: 6,
     ),
     SoundEffect(
       id: 'liveHouse',
@@ -319,50 +322,42 @@ class SoundEffects {
       name: '温暖模拟',
       description: '柔和高频与厚实中低频，重现模拟设备的温润质感',
       bands: [
-        EqBand(80, 0.8, 2.5),
-        EqBand(180, 1.0, 2),
-        EqBand(500, 0.9, 1),
-        EqBand(5000, 1.0, -1.5),
-        EqBand(12000, 0.8, -3),
+        EqBand(80, 0.8, 2.8),
+        EqBand(200, 1.0, 1.0),
+        EqBand(4200, 1.0, -1.8),
+        EqBand(12000, 0.75, -2.8),
       ],
+      dsp: 8,
     ),
     SoundEffect(
       id: 'vintageRadio',
       name: '复古收音机',
       description: '收窄频响与轻微中频聚焦，适合怀旧人声与播客',
-      bands: [
-        EqBand(120, 0.8, -3),
-        EqBand(300, 1.0, 2),
-        EqBand(1200, 0.9, 3),
-        EqBand(2800, 1.0, 2),
-        EqBand(7000, 0.8, -5),
-        EqBand(14000, 0.8, -8),
-      ],
+      dsp: 10,
     ),
     SoundEffect(
       id: 'nightListening',
       name: '夜间聆听',
       description: '收敛刺耳的低频与高频，在较小音量下保持清晰细节',
       bands: [
-        EqBand(60, 0.8, -4),
-        EqBand(120, 1.0, -2),
-        EqBand(1000, 0.8, 1.5),
-        EqBand(3000, 1.0, 2),
-        EqBand(9000, 0.8, -3),
-        EqBand(16000, 0.8, -4),
+        EqBand(85, 0.8, 2.5),
+        EqBand(3200, 1.1, -1.8),
+        EqBand(7500, 1.2, -2.8),
+        EqBand(13000, 0.8, 0.5),
       ],
+      dsp: 11,
     ),
     SoundEffect(
       id: 'acousticRoom',
       name: '原声现场',
       description: '保留木质乐器的自然共鸣，突出现场录音的空间感',
       bands: [
-        EqBand(70, 0.8, 2),
-        EqBand(220, 1.0, -1.5),
-        EqBand(800, 0.9, 1),
-        EqBand(3200, 1.0, 2),
-        EqBand(10000, 0.8, 2.5),
+        EqBand(95, 0.9, 2.2),
+        EqBand(260, 1.2, -2.0),
+        EqBand(2600, 1.1, 2.2),
+        EqBand(10500, 0.8, 2.8),
       ],
+      dsp: 12,
     ),
     SoundEffect(
       id: 'chorus',

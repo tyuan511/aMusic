@@ -89,10 +89,16 @@ class PlayUrl {
   static PlayUrl? fromOpenApi(Map<String, dynamic> item) {
     final url = jsonText(item['playUrl']) ?? jsonText(item['url']);
     if (url == null) return null;
+    // In the car OpenAPI, `freeTrailFlag` is true on VIP tracks even when the
+    // account has full playback rights; only a populated `freeTrail` window
+    // (start/end) indicates an actual trial clip (matching AudioDurationUtils).
+    final freeTrail = jsonMap(item['freeTrail']);
+    final trialStart = freeTrail == null ? -1 : jsonInt(freeTrail['start'], -1);
+    final trialEnd = freeTrail == null ? -1 : jsonInt(freeTrail['end'], -1);
     return PlayUrl(
       url: url,
       level: jsonText(item['level']),
-      isTrial: jsonBool(item['freeTrailFlag']) || item['freeTrail'] != null,
+      isTrial: trialStart >= 0 && trialEnd > trialStart,
       bitrate: jsonInt(item['br']),
       size: jsonIntOrNull(item['songSize'] ?? item['size']),
       type: jsonText(item['type']),
@@ -115,6 +121,7 @@ class NcmApi {
 
   // In-memory maps from integer `originalId` -> opaque 32-char OpenAPI `id`.
   final Map<int, String> _songOpenIds = {};
+  final Map<int, Future<String?>> _songOpenIdLookups = {};
   final Map<int, String> _playlistOpenIds = {};
   final Map<int, String> _albumOpenIds = {};
   final Map<int, String> _artistOpenIds = {};
@@ -191,6 +198,50 @@ class NcmApi {
     final cached = cache[id];
     if (cached != null && cached.isNotEmpty) return cached;
     throw ApiException(null, '缺少$kind标识，请返回列表重新进入');
+  }
+
+  /// Resolves a song's opaque OpenAPI ID, recovering legacy cached songs
+  /// (saved with only numeric `originalId`) via search when [songName] is set.
+  Future<String> _resolveSongOpenId(
+    int id, {
+    String? openId,
+    String? songName,
+  }) async {
+    if (openId != null && openId.isNotEmpty) {
+      if (id > 0) _songOpenIds[id] = openId;
+      return openId;
+    }
+    final cached = _songOpenIds[id];
+    if (cached != null && cached.isNotEmpty) return cached;
+    final name = songName?.trim();
+    if (id > 0 && name != null && name.isNotEmpty) {
+      final recovered = await (_songOpenIdLookups[id] ??=
+          _lookupSongOpenId(id, name).whenComplete(() {
+            _songOpenIdLookups.remove(id);
+          }));
+      if (recovered != null && recovered.isNotEmpty) return recovered;
+    }
+    throw const ApiException(null, '缺少歌曲标识，请返回列表重新进入');
+  }
+
+  Future<String?> _lookupSongOpenId(int id, String name) async {
+    try {
+      final result = await searchSongs(name, limit: 10);
+      for (final song in result.songs) {
+        final oid = song.openId;
+        if (song.id == id && oid != null && oid.isNotEmpty) {
+          _songOpenIds[id] = oid;
+          return oid;
+        }
+      }
+      return null;
+    } on ServerUnreachableException {
+      rethrow;
+    } on SessionExpiredException {
+      rethrow;
+    } on ApiException {
+      return null;
+    }
   }
 
   List<Song> _recordSongs(List<Song> songs) {
@@ -752,9 +803,14 @@ class NcmApi {
   Future<PlayUrl> songUrl(
     int id, {
     String? openId,
+    String? songName,
     AudioLevel level = AudioLevel.exhigh,
   }) async {
-    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
+    final oid = await _resolveSongOpenId(
+      id,
+      openId: openId,
+      songName: songName,
+    );
     final detailBody = await _call('/openapi/music/basic/song/detail/get/v2', {
       'songId': oid,
       'withUrl': true,
@@ -780,10 +836,15 @@ class NcmApi {
   Future<PlayUrl> songUrlWithFallback(
     int id, {
     String? openId,
+    String? songName,
     AudioLevel level = AudioLevel.exhigh,
   }) async {
-    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
-    AppException? lastError;
+    final oid = await _resolveSongOpenId(
+      id,
+      openId: openId,
+      songName: songName,
+    );
+    ApiException? lastError;
     for (final candidate in level.fallbackChain) {
       try {
         return await songUrl(id, openId: oid, level: candidate);
@@ -793,22 +854,37 @@ class NcmApi {
         rethrow;
       } on SessionExpiredException {
         rethrow;
+      } on RiskControlException {
+        rethrow;
+      } on RateLimitedException {
+        rethrow;
       } on ApiException catch (error) {
+        // Local/configuration errors (e.g. missing OpenAPI credentials) fail
+        // identically on every tier; surface them directly instead of
+        // misreporting a copyright/VIP error.
+        if (error.code == null) rethrow;
         lastError = error;
       }
     }
-    if (lastError is RiskControlException ||
-        lastError is RateLimitedException) {
-      throw lastError!;
-    }
+    if (lastError != null) throw lastError;
     throw const SongUnavailableException('歌曲不可播放（版权或会员限制）');
   }
 
-  Future<Lyric> lyric(int id, {String? openId}) async =>
-      Lyric.fromPayload(await lyricPayload(id, openId: openId));
+  Future<Lyric> lyric(int id, {String? openId, String? songName}) async =>
+      Lyric.fromPayload(
+        await lyricPayload(id, openId: openId, songName: songName),
+      );
 
-  Future<LyricPayload> lyricPayload(int id, {String? openId}) async {
-    final oid = _resolveOpenId(id, openId, _songOpenIds, '歌曲');
+  Future<LyricPayload> lyricPayload(
+    int id, {
+    String? openId,
+    String? songName,
+  }) async {
+    final oid = await _resolveSongOpenId(
+      id,
+      openId: openId,
+      songName: songName,
+    );
     final body = await _call('/openapi/music/basic/song/lyric/get/v2', {
       'songId': oid,
     });

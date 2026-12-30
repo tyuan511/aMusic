@@ -4,11 +4,11 @@
 
 # aMusic
 
-[![Release](https://img.shields.io/github/v/release/tyuan511/aMusic?style=flat-square&color=E0453A)](https://github.com/tyuan511/aMusic/releases/latest)
+[![Release](https://img.shields.io/github/v/release/tyuan511/aMusic?style=flat-square&color=E8433E)](https://github.com/tyuan511/aMusic/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/tyuan511/aMusic/release.yml?style=flat-square&label=build)](https://github.com/tyuan511/aMusic/actions/workflows/release.yml)
 [![Flutter](https://img.shields.io/badge/Flutter-0468D7?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Rust](https://img.shields.io/badge/engine-Rust-000000?style=flat-square&logo=rust&logoColor=white)](packages/amusic_engine)
-[![License](https://img.shields.io/badge/license-MIT-E0453A?style=flat-square)](./LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-E8433E?style=flat-square)](./LICENSE)
 
 > 第三方网易云音乐客户端。直连官方接口、不经过任何中间服务器；一套 Flutter 代码加一个自研 Rust 播放引擎，覆盖 Android、iOS、macOS、Windows、Linux。
 

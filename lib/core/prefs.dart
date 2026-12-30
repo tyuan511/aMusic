@@ -34,6 +34,8 @@ class PrefsKeys {
   static const eq = 'settings.eq';
   static const eqPresets = 'settings.eq_presets';
   static const openApiToken = 'auth.openapi_token';
+  static const cachedProfile = 'auth.cached_profile';
+  static const cachedLikedIds = 'library.cached_liked_ids';
   static const deviceProfile = 'auth.device';
   static const playback = 'playback.snapshot';
   static const searchHistory = 'search.history';

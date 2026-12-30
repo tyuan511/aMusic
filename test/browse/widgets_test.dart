@@ -79,10 +79,10 @@ void main() {
     // Numbered row shows its track number.
     expect(find.text('2'), findsOneWidget);
     // Greyed out row is dimmed.
-    final dimmed = tester.widgetList<AnimatedOpacity>(
+    final dimmed = tester.widgetList<Opacity>(
       find.ancestor(
         of: find.text('下架歌曲'),
-        matching: find.byType(AnimatedOpacity),
+        matching: find.byType(Opacity),
       ),
     );
     expect(dimmed.any((o) => o.opacity < 1), isTrue);

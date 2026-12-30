@@ -1,21 +1,82 @@
-//! Seekable HTTP byte source (Range requests) for Symphonia.
+//! Zero-dependency seekable HTTP/1.1 byte source (Range requests) for Symphonia.
 //!
 //! The Flutter side hands the engine `http://127.0.0.1:port/...` URLs served by
 //! `just_audio`'s local proxy, which in turn pulls from the NetEase CDN, so only
-//! plain HTTP is needed here. Seeking drops the connection and lazily reopens it
-//! with `Range: bytes=pos-`.
+//! plain HTTP is needed here. Uses a 64 KB `BufReader` for smooth read-ahead;
+//! seeking drops the connection and lazily reopens it with `Range: bytes=pos-`.
 
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
-use ureq::Agent;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const IO_TIMEOUT: Duration = Duration::from_secs(20);
+const READ_BUF_BYTES: usize = 64 * 1024;
+const MAX_REDIRECTS: usize = 5;
+
+struct ChunkedReader<R: BufRead> {
+    inner: R,
+    remaining: usize,
+    done: bool,
+}
+
+impl<R: BufRead> ChunkedReader<R> {
+    fn new(inner: R) -> Self {
+        Self {
+            inner,
+            remaining: 0,
+            done: false,
+        }
+    }
+}
+
+impl<R: BufRead> Read for ChunkedReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.done || buf.is_empty() {
+            return Ok(0);
+        }
+        while self.remaining == 0 {
+            let mut line = String::new();
+            let n = self.inner.read_line(&mut line)?;
+            if n == 0 {
+                self.done = true;
+                return Ok(0);
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let hex = trimmed.split(';').next().unwrap_or("");
+            let size = usize::from_str_radix(hex, 16)
+                .map_err(|_| io::Error::other("invalid chunk size"))?;
+            if size == 0 {
+                self.done = true;
+                return Ok(0);
+            }
+            self.remaining = size;
+        }
+        let want = buf.len().min(self.remaining);
+        let n = self.inner.read(&mut buf[..want])?;
+        if n == 0 {
+            self.done = true;
+            return Ok(0);
+        }
+        self.remaining -= n;
+        if self.remaining == 0 {
+            // Consume trailing CRLF after chunk payload.
+            let mut crlf = [0u8; 2];
+            let _ = self.inner.read_exact(&mut crlf);
+        }
+        Ok(n)
+    }
+}
 
 type Body = Box<dyn Read + Send>;
 
 pub struct HttpSource {
-    agent: Agent,
     url: String,
     len: Option<u64>,
     seekable: bool,
@@ -23,69 +84,181 @@ pub struct HttpSource {
     body: Mutex<Option<Body>>,
 }
 
+struct ParsedUrl<'a> {
+    host: &'a str,
+    port: u16,
+    authority: &'a str,
+    path: &'a str,
+}
+
+fn parse_http_url(url: &str) -> io::Result<ParsedUrl<'_>> {
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "only http:// is supported"))?;
+    let (authority, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    if authority.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "missing host"));
+    }
+    let (host, port) = if let Some(after_bracket) = authority.strip_prefix('[') {
+        let end = after_bracket
+            .find(']')
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid ipv6 host"))?;
+        let host = &after_bracket[..end];
+        let port = match after_bracket[end + 1..].strip_prefix(':') {
+            Some(p) => p
+                .parse::<u16>()
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid port"))?,
+            None => 80,
+        };
+        (host, port)
+    } else if let Some((h, p)) = authority.rsplit_once(':') {
+        let port = p
+            .parse::<u16>()
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid port"))?;
+        (h, port)
+    } else {
+        (authority, 80)
+    };
+    Ok(ParsedUrl {
+        host,
+        port,
+        authority,
+        path,
+    })
+}
+
+fn connect(host: &str, port: u16) -> io::Result<TcpStream> {
+    let addrs = (host, port).to_socket_addrs()?;
+    let mut last_err = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
+            Ok(stream) => {
+                let _ = stream.set_nodelay(true);
+                let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+                let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+                return Ok(stream);
+            }
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| io::Error::other("could not resolve host")))
+}
+
 impl HttpSource {
     pub fn open(url: &str) -> io::Result<Self> {
-        let agent: Agent = Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_recv_response(Some(Duration::from_secs(20)))
-            .timeout_per_read(Some(Duration::from_secs(20)))
-            .build()
-            .into();
         let mut src = Self {
-            agent,
             url: url.to_string(),
             len: None,
             seekable: false,
             pos: 0,
             body: Mutex::new(None),
         };
-        let (body, len, seekable) = src.request(0)?;
+        let (body, len, seekable, final_url) = src.request(0)?;
+        src.url = final_url;
         src.len = len;
         src.seekable = seekable;
         *src.body.lock().unwrap() = Some(body);
         Ok(src)
     }
 
-    /// Opens a connection at `pos`; returns the body, total length and whether
-    /// the server honours ranges.
-    fn request(&self, pos: u64) -> io::Result<(Body, Option<u64>, bool)> {
-        let resp = self
-            .agent
-            .get(&self.url)
-            .header("Range", &format!("bytes={pos}-"))
-            .call()
-            .map_err(io::Error::other)?;
-        let status = resp.status().as_u16();
-        let header = |name: &str| {
-            resp.headers()
-                .get(name)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned)
-        };
-        let (len, seekable) = match status {
-            206 => {
-                // Content-Range: bytes 100-999/1000
-                let total = header("content-range")
-                    .and_then(|v| v.rsplit('/').next().and_then(|t| t.trim().parse().ok()));
-                (total, true)
-            }
-            200 => {
-                let total = header("content-length").and_then(|v| v.trim().parse().ok());
-                (total, false)
-            }
-            416 => {
+    /// Opens a connection at `pos`; returns the body, total length, whether
+    /// the server honours ranges, and the final URL after redirects.
+    fn request(&self, pos: u64) -> io::Result<(Body, Option<u64>, bool, String)> {
+        let mut current = self.url.clone();
+        for _ in 0..=MAX_REDIRECTS {
+            let parsed = parse_http_url(&current)?;
+            let mut stream = connect(parsed.host, parsed.port)?;
+            let req = format!(
+                "GET {} HTTP/1.1\r\nHost: {}\r\nRange: bytes={pos}-\r\nConnection: close\r\n\r\n",
+                parsed.path, parsed.authority
+            );
+            stream.write_all(req.as_bytes())?;
+
+            let mut reader = BufReader::with_capacity(READ_BUF_BYTES, stream);
+            let mut status_line = String::new();
+            if reader.read_line(&mut status_line)? == 0 {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
-                    "range not satisfiable",
-                ))
+                    "empty http response",
+                ));
             }
-            code => return Err(io::Error::other(format!("http status {code}"))),
-        };
-        if pos > 0 && status == 200 {
-            return Err(io::Error::other("server ignored the range request"));
+            let status: u16 = status_line
+                .split_whitespace()
+                .nth(1)
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(|| io::Error::other("malformed http status line"))?;
+
+            let mut content_range: Option<String> = None;
+            let mut content_length: Option<u64> = None;
+            let mut location: Option<String> = None;
+            let mut chunked = false;
+
+            loop {
+                let mut line = String::new();
+                let n = reader.read_line(&mut line)?;
+                if n == 0 || line == "\r\n" || line == "\n" {
+                    break;
+                }
+                if let Some((k, v)) = line.split_once(':') {
+                    let key = k.trim();
+                    let val = v.trim();
+                    if key.eq_ignore_ascii_case("content-range") {
+                        content_range = Some(val.to_owned());
+                    } else if key.eq_ignore_ascii_case("content-length") {
+                        content_length = val.parse().ok();
+                    } else if key.eq_ignore_ascii_case("location") {
+                        location = Some(val.to_owned());
+                    } else if key.eq_ignore_ascii_case("transfer-encoding")
+                        && val.to_ascii_lowercase().contains("chunked")
+                    {
+                        chunked = true;
+                    }
+                }
+            }
+
+            if matches!(status, 301 | 302 | 303 | 307 | 308) {
+                if let Some(loc) = location {
+                    current = if loc.starts_with("http://") {
+                        loc
+                    } else if loc.starts_with('/') {
+                        format!("http://{}{}", parsed.authority, loc)
+                    } else {
+                        return Err(io::Error::other(format!("unsupported redirect: {loc}")));
+                    };
+                    continue;
+                }
+            }
+
+            let (len, seekable) = match status {
+                206 => {
+                    let total = content_range
+                        .as_deref()
+                        .and_then(|v| v.rsplit('/').next().and_then(|t| t.trim().parse().ok()));
+                    (total, true)
+                }
+                200 => (content_length, false),
+                416 => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "range not satisfiable",
+                    ))
+                }
+                code => return Err(io::Error::other(format!("http status {code}"))),
+            };
+            if pos > 0 && status == 200 {
+                return Err(io::Error::other("server ignored the range request"));
+            }
+            let body: Body = if chunked {
+                Box::new(ChunkedReader::new(reader))
+            } else {
+                Box::new(reader)
+            };
+            return Ok((body, len, seekable, current));
         }
-        Ok((Box::new(resp.into_body().into_reader()), len, seekable))
+        Err(io::Error::other("too many redirects"))
     }
 }
 
@@ -100,7 +273,7 @@ impl Read for HttpSource {
             }
         }
         if self.body.get_mut().unwrap().is_none() {
-            let (body, _, _) = self.request(self.pos)?;
+            let (body, _, _, _) = self.request(self.pos)?;
             *self.body.get_mut().unwrap() = Some(body);
         }
         let n = self.body.get_mut().unwrap().as_mut().unwrap().read(buf)?;

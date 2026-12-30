@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,6 +13,19 @@ import '../core/prefs.dart';
 import '../local/release_version.dart';
 import 'update_asset.dart';
 import 'update_source.dart';
+
+/// Minimal HTTP response used by [UpdateService] (injectable for tests).
+class UpdateHttpResponse {
+  UpdateHttpResponse({required this.statusCode, String? body, List<int>? bytes})
+    : bytes = bytes ?? utf8.encode(body ?? ''),
+      body = body ?? utf8.decode(bytes ?? const [], allowMalformed: true);
+
+  final int statusCode;
+  final String body;
+  final List<int> bytes;
+}
+
+typedef UpdateHttpGet = Future<UpdateHttpResponse> Function(String url);
 
 /// A newer release published on GitHub.
 class AppRelease {
@@ -82,6 +95,26 @@ class UpdateDownload {
   final String? channel;
 }
 
+class _DownloadCancel {
+  bool isCancelled = false;
+  void Function()? onCancel;
+
+  void cancel() {
+    if (isCancelled) return;
+    isCancelled = true;
+    onCancel?.call();
+  }
+}
+
+class _HttpStatusError implements Exception {
+  const _HttpStatusError(this.statusCode);
+  final int statusCode;
+}
+
+class _CancelledError implements Exception {
+  const _CancelledError();
+}
+
 /// Checks GitHub releases for a newer build, downloads and launches the
 /// installer.
 ///
@@ -95,28 +128,22 @@ class UpdateDownload {
 class UpdateService {
   UpdateService({
     required this._prefs,
-    @visibleForTesting Dio? dio,
+    @visibleForTesting this._httpGet,
+    @visibleForTesting HttpClient? httpClient,
     @visibleForTesting this._currentVersion,
     @visibleForTesting this._downloadDir,
     @visibleForTesting this._os,
-  }) : _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               connectTimeout: _timeout,
-               receiveTimeout: _timeout,
-               sendTimeout: _timeout,
-               headers: const {
-                 'Accept': 'application/vnd.github+json',
-                 'User-Agent': 'aMusic-update-check',
-               },
-             ),
-           ) {
+  }) : _http =
+           httpClient ??
+           (HttpClient()
+             ..connectionTimeout = _timeout
+             ..autoUncompress = true) {
     config = ValueNotifier(_readConfig());
   }
 
   final SharedPreferences _prefs;
-  final Dio _dio;
+  final UpdateHttpGet? _httpGet;
+  final HttpClient _http;
   final Future<String> Function()? _currentVersion;
   final Future<Directory> Function()? _downloadDir;
   final String? _os;
@@ -150,7 +177,7 @@ class UpdateService {
   UpdateChannel? lastChannel;
 
   bool _running = false;
-  CancelToken? _cancel;
+  _DownloadCancel? _cancel;
 
   UpdateSourceConfig _readConfig() => UpdateSourceConfig(
     source: UpdateSource.fromName(_prefs.getString(sourceKey)),
@@ -253,6 +280,23 @@ class UpdateService {
     }
   }
 
+  Future<UpdateHttpResponse> _getText(
+    String url, {
+    String accept = 'application/vnd.github+json',
+  }) async {
+    final override = _httpGet;
+    if (override != null) return override(url);
+    final req = await _http.getUrl(Uri.parse(url)).timeout(_timeout);
+    req.followRedirects = true;
+    req.maxRedirects = 5;
+    req.headers
+      ..set(HttpHeaders.acceptHeader, accept)
+      ..set(HttpHeaders.userAgentHeader, 'aMusic-update-check');
+    final resp = await req.close().timeout(_timeout);
+    final body = await resp.transform(utf8.decoder).join().timeout(_timeout);
+    return UpdateHttpResponse(statusCode: resp.statusCode, body: body);
+  }
+
   /// `releases/latest` through the configured channels; `null` when the
   /// repository has no release yet. Throws a readable error when every
   /// channel failed.
@@ -262,22 +306,24 @@ class UpdateService {
       final candidates = channel.apiCandidates(_latestPath);
       for (final url in candidates) {
         try {
-          final response = await _dio.get<Map<String, dynamic>>(url);
-          final data = response.data;
-          if (data == null || data['tag_name'] is! String) {
+          final response = await _getText(url);
+          if (response.statusCode == 404 && url.startsWith(githubApiBase)) {
+            lastChannel = channel;
+            return null;
+          }
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            failure = '${channel.label} 返回 ${response.statusCode}';
+            continue;
+          }
+          final decoded = jsonDecode(response.body);
+          if (decoded is! Map<String, dynamic> ||
+              decoded['tag_name'] is! String) {
             failure = '${channel.label} 返回了无法识别的内容';
             continue;
           }
           lastChannel = channel;
-          return data;
-        } on DioException catch (error) {
-          // Only the official host's 404 means "no release"; a mirror's 404
-          // is just a mirror that does not know the path.
-          if (error.response?.statusCode == 404 &&
-              url.startsWith(githubApiBase)) {
-            lastChannel = channel;
-            return null;
-          }
+          return decoded;
+        } on Object catch (error) {
           failure = _describe(error, channel.label);
         }
       }
@@ -285,16 +331,12 @@ class UpdateService {
     throw Exception(failure ?? '无法连接更新源');
   }
 
-  static String _describe(DioException error, String label) =>
-      switch (error.type) {
-        DioExceptionType.connectionTimeout ||
-        DioExceptionType.receiveTimeout ||
-        DioExceptionType.sendTimeout => '连接 $label 超时',
-        DioExceptionType.badResponse =>
-          '$label 返回 ${error.response?.statusCode}',
-        DioExceptionType.cancel => '已取消',
-        _ => '无法连接 $label',
-      };
+  static String _describe(Object error, String label) {
+    if (error is TimeoutException) return '连接 $label 超时';
+    if (error is _HttpStatusError) return '$label 返回 ${error.statusCode}';
+    if (error is _CancelledError) return '已取消';
+    return '无法连接 $label';
+  }
 
   // ----------------------------------------------------------------- download
 
@@ -311,7 +353,7 @@ class UpdateService {
       );
       return;
     }
-    final cancel = _cancel = CancelToken();
+    final cancel = _cancel = _DownloadCancel();
     download.value = const UpdateDownload(
       status: UpdateDownloadStatus.downloading,
     );
@@ -335,11 +377,12 @@ class UpdateService {
             channel: channel.label,
           );
           return;
-        } on DioException catch (error) {
-          if (CancelToken.isCancel(error)) break;
-          failure = _describe(error, channel.label);
+        } on _CancelledError {
+          break;
         } on _ChecksumMismatch {
           failure = '${channel.label} 的安装包校验失败';
+        } on Object catch (error) {
+          failure = _describe(error, channel.label);
         }
       }
     } on Object catch (error) {
@@ -358,34 +401,67 @@ class UpdateService {
     ReleaseAsset asset,
     UpdateChannel channel,
     File target,
-    CancelToken cancel,
+    _DownloadCancel cancel,
   ) async {
     final expected = await _expectedChecksum(release, asset, channel);
     if (await target.exists() && await _verified(target, asset, expected)) {
       return;
     }
     final partial = File('${target.path}.part');
-    await _dio.download(
-      channel.downloadUrl(asset.url),
-      partial.path,
-      cancelToken: cancel,
-      options: Options(
-        headers: const {'Accept': '*/*'},
-        receiveTimeout: const Duration(seconds: 30),
-      ),
-      onReceiveProgress: (received, total) {
-        final current = download.value;
-        if (current.status != UpdateDownloadStatus.downloading) return;
-        final size = total > 0 ? total : asset.size;
-        download.value = UpdateDownload(
-          status: UpdateDownloadStatus.downloading,
-          progress: size > 0 ? (received / size).clamp(0.0, 1.0) : 0,
-          channel: channel.label,
-        );
-      },
-    );
+    final url = channel.downloadUrl(asset.url);
+    final override = _httpGet;
+    if (override != null) {
+      final resp = await override(url);
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw _HttpStatusError(resp.statusCode);
+      }
+      await partial.writeAsBytes(resp.bytes, flush: true);
+    } else {
+      final req = await _http.getUrl(Uri.parse(url)).timeout(_timeout);
+      req.followRedirects = true;
+      req.maxRedirects = 5;
+      req.headers
+        ..set(HttpHeaders.acceptHeader, '*/*')
+        ..set(HttpHeaders.userAgentHeader, 'aMusic-update-check');
+      cancel.onCancel = req.abort;
+      if (cancel.isCancelled) {
+        req.abort();
+        throw const _CancelledError();
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 30));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        await resp.drain<void>();
+        throw _HttpStatusError(resp.statusCode);
+      }
+
+      final total = resp.contentLength > 0 ? resp.contentLength : asset.size;
+      var received = 0;
+      final sink = partial.openWrite();
+      try {
+        await for (final chunk in resp.timeout(const Duration(seconds: 30))) {
+          if (cancel.isCancelled) {
+            throw const _CancelledError();
+          }
+          sink.add(chunk);
+          received += chunk.length;
+          final current = download.value;
+          if (current.status == UpdateDownloadStatus.downloading) {
+            download.value = UpdateDownload(
+              status: UpdateDownloadStatus.downloading,
+              progress: total > 0 ? (received / total).clamp(0.0, 1.0) : 0,
+              channel: channel.label,
+            );
+          }
+        }
+        await sink.flush();
+      } finally {
+        cancel.onCancel = null;
+        await sink.close();
+      }
+    }
+
     if (!await _verified(partial, asset, expected)) {
-      await partial.delete();
+      if (await partial.exists()) await partial.delete();
       throw const _ChecksumMismatch();
     }
     if (await target.exists()) await target.delete();
@@ -403,16 +479,11 @@ class UpdateService {
     if (checksum == null) return null;
     for (final url in {channel.downloadUrl(checksum.url), checksum.url}) {
       try {
-        final response = await _dio.get<String>(
-          url,
-          options: Options(
-            responseType: ResponseType.plain,
-            headers: const {'Accept': '*/*'},
-          ),
-        );
-        final hash = checksumFromManifest(response.data ?? '', asset.name);
+        final response = await _getText(url, accept: '*/*');
+        if (response.statusCode < 200 || response.statusCode >= 300) continue;
+        final hash = checksumFromManifest(response.body, asset.name);
         if (hash != null) return hash;
-      } on DioException {
+      } on Object {
         continue;
       }
     }
