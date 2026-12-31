@@ -54,7 +54,11 @@ void main() {
           home: Scaffold(
             body: Center(
               child: IconTheme(
-                data: IconThemeData(color: Colors.amber, size: 19, opacity: 0.5),
+                data: IconThemeData(
+                  color: Colors.amber,
+                  size: 19,
+                  opacity: 0.5,
+                ),
                 child: SizedBox(
                   width: 44,
                   height: 44,
@@ -74,6 +78,10 @@ void main() {
       expect(render.iconSize, 19);
       expect(render.size, const Size(44, 44));
       expect(render.color, Colors.amber.withValues(alpha: 0.5));
+      expect(render.getMinIntrinsicWidth(double.infinity), 19);
+      expect(render.getMaxIntrinsicWidth(double.infinity), 19);
+      expect(render.getMinIntrinsicHeight(double.infinity), 19);
+      expect(render.getMaxIntrinsicHeight(double.infinity), 19);
     },
   );
 }

@@ -296,6 +296,18 @@ class RenderAppIcon extends RenderBox {
   bool get sizedByParent => false;
 
   @override
+  double computeMinIntrinsicWidth(double height) => _iconSize;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _iconSize;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _iconSize;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _iconSize;
+
+  @override
   Size computeDryLayout(covariant BoxConstraints constraints) =>
       constraints.constrain(Size.square(_iconSize));
 

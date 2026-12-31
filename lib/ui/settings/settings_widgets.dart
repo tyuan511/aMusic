@@ -175,6 +175,8 @@ class ChoiceButton<T> extends StatelessWidget {
     required this.onSelected,
   });
 
+  static const double _menuMinWidth = 196;
+
   final T value;
   final List<T> values;
   final String Function(T value) labelOf;
@@ -183,27 +185,35 @@ class ChoiceButton<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.surfaces;
+    final isDark = context.isDark;
+    final itemShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppMetrics.radiusSm - 4),
+    );
     return MenuAnchor(
+      // Keep cross-axis constrained so MenuStyle.minimumSize sizes the visible
+      // panel directly and very long labels stay bounded within the viewport.
+      crossAxisUnconstrained: false,
+      alignmentOffset: const Offset(-_menuMinWidth, 6),
       style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(s.card),
+        alignment: AlignmentDirectional.bottomEnd,
+        visualDensity: VisualDensity.standard,
+        backgroundColor: WidgetStatePropertyAll(isDark ? s.cardHover : s.card),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        elevation: const WidgetStatePropertyAll(6),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withValues(alpha: isDark ? 0.42 : 0.12),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size(_menuMinWidth, 0)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppMetrics.radiusSm),
-            side: BorderSide(color: s.hairline),
+            side: BorderSide(color: s.outline),
           ),
         ),
       ),
       menuChildren: [
-        for (final option in values)
-          MenuItemButton(
-            onPressed: () => onSelected(option),
-            leadingIcon: AnimatedOpacity(
-              duration: AppMotion.quick,
-              opacity: option == value ? 1 : 0,
-              child: AppIcon(AppIcons.check, size: 18, color: s.lime),
-            ),
-            child: Text(labelOf(option)),
-          ),
+        for (final option in values) _buildMenuItem(context, option, itemShape),
       ],
       builder: (context, controller, _) => Pressable(
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
@@ -232,6 +242,42 @@ class ChoiceButton<T> extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildMenuItem(
+    BuildContext context,
+    T option,
+    OutlinedBorder itemShape,
+  ) {
+    final s = context.surfaces;
+    final selected = option == value;
+    return MenuItemButton(
+      onPressed: () => onSelected(option),
+      style: MenuItemButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        shape: itemShape,
+        backgroundColor: selected ? s.accentSoft : Colors.transparent,
+        foregroundColor: selected
+            ? context.accentInk
+            : context.colors.onSurface,
+        textStyle: context.text.bodyMedium?.copyWith(
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
+      leadingIcon: AnimatedOpacity(
+        duration: AppMotion.quick,
+        opacity: selected ? 1 : 0,
+        child: AppIcon(AppIcons.check, size: 16, color: context.accentInk),
+      ),
+      child: Text(
+        labelOf(option),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
