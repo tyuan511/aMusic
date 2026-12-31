@@ -74,6 +74,8 @@ Future<void> _initBackground() async {
       androidResumeOnClick: true,
       androidNotificationIcon: 'mipmap/ic_launcher',
       notificationColor: const Color(0xFFE8433E),
+      artDownscaleWidth: 512,
+      artDownscaleHeight: 512,
     );
     backgroundAudioEnabled = true;
   } on Object catch (error) {

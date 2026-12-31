@@ -10,6 +10,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 import '../core/config.dart';
 import '../core/errors.dart';
+import '../core/format.dart';
 import '../data/ncm_api.dart';
 import '../models/song.dart';
 import 'audio_cache.dart';
@@ -279,12 +280,50 @@ Stream<List<int>> _tee(Stream<List<int>> source, AudioCacheWriter writer) {
   return controller.stream;
 }
 
+/// Headers required by NetEase's image CDN, matching `NetImage`.
+const Map<String, String> _artHeaders = {
+  'User-Agent': AppConfig.userAgent,
+  'Referer': 'https://music.163.com',
+};
+
+/// Target square size for Now Playing / lock screen / macOS Dynamic Island art.
+///
+/// Un-resized NetEase covers are often 2000–3000px (multiple MBs, expanding to
+/// tens of MBs as macOS TIFF in `MPMediaItemArtwork`), which stalls downloads
+/// and causes macOS Now Playing / Dynamic Island to drop the artwork.
+const int _nowPlayingArtSize = 512;
+
+bool _isLocalArtPath(String url) =>
+    url.startsWith('/') || RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(url);
+
+bool _isNeteaseCdnHost(String host) {
+  final lower = host.toLowerCase();
+  return lower == 'music.126.net' || lower.endsWith('.music.126.net');
+}
+
 /// Lock screen / notification metadata of [song].
 MediaItem mediaItemFor(Song song) {
-  final pic = song.album.picUrl;
+  final raw = song.album.picUrl?.trim();
   Uri? art;
-  if (pic != null && pic.isNotEmpty) {
-    art = pic.startsWith('/') ? Uri.file(pic) : Uri.tryParse(pic);
+  Map<String, String>? headers;
+  if (raw != null && raw.isNotEmpty) {
+    if (_isLocalArtPath(raw)) {
+      art = Uri.file(raw);
+    } else {
+      final parsed = Uri.tryParse(raw);
+      if (parsed != null &&
+          (parsed.scheme == 'http' || parsed.scheme == 'https')) {
+        final resized = Uri.tryParse(sizedImage(raw, size: _nowPlayingArtSize));
+        if (resized != null) {
+          art = resized.scheme == 'http' && _isNeteaseCdnHost(resized.host)
+              ? resized.replace(scheme: 'https')
+              : resized;
+          headers = _artHeaders;
+        }
+      } else {
+        art = parsed;
+      }
+    }
   }
   return MediaItem(
     id: '${song.id}',
@@ -292,6 +331,7 @@ MediaItem mediaItemFor(Song song) {
     album: song.album.name,
     artist: song.artistText,
     artUri: art,
+    artHeaders: headers,
     duration: song.duration,
   );
 }
